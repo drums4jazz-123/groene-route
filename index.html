@@ -160,6 +160,17 @@ button.ok{background:var(--brand);border-color:var(--brand);color:#fff}
 .leaflet-popup-content{font:14px/1.4 Barlow,Arial,sans-serif;margin:10px 12px}
 .leaflet-popup-content b{font-weight:600}
 .leaflet-control-layers{font:14px Barlow,sans-serif}
+.livebox{width:158px;background:rgba(255,255,255,.95);color:#15201b;border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,.3);padding:8px 10px;font:14px/1.3 Barlow,Arial,sans-serif;margin-top:6px !important}
+.livebox[hidden]{display:none}
+.lb-wx{display:flex;align-items:center;gap:6px;font-weight:600}
+.lb-wx svg{flex:none}
+.lb-wind{display:flex;align-items:center;gap:4px;margin-top:2px;flex-wrap:wrap}
+.lb-sep{height:1px;background:#d8dfe9;margin:6px 0}
+.lb-k{font-size:12px;color:#5a6678}
+.lb-v{font:700 18px/1.15 "Barlow Condensed",Arial,sans-serif;display:flex;align-items:center;gap:5px}
+.lb-v i{display:inline-block;width:12px;height:12px;border-radius:3px;flex:none}
+.lb-sub{font-size:12.5px;color:#3b4a52}
+.lb-sub.warn{color:#cf2a1f;font-weight:600}
 .compass{line-height:0;filter:drop-shadow(0 1px 3px rgba(0,0,0,.35));cursor:pointer}
 .compass svg{transition:transform .4s ease}
 .maparrow{transform:rotate(calc(var(--a) + var(--mb, 0deg)))}
@@ -308,6 +319,16 @@ const Compass = L.Control.extend({onAdd() {
   return d;
 }});
 const compassCtl = new Compass({position: 'topright'}).addTo(map);
+// infokaartje onder het kompas, alleen zichtbaar tijdens Volg mij
+const LiveBox = L.Control.extend({onAdd() {
+  const d = L.DomUtil.create('div', 'livebox'); d.id = 'liveBox'; d.hidden = true; d.setAttribute('aria-live', 'polite');
+  d.innerHTML = '<div class="lb-wx" id="lbWx">Weer laden…</div><div class="lb-wind" id="lbWind"></div>' +
+    '<div class="lb-sep"></div><div class="lb-k">Helling</div><div class="lb-v" id="lbSlope">–</div><div class="lb-sub" id="lbNext"></div>' +
+    '<div class="lb-sep"></div><div class="lb-k">Weg</div><div class="lb-v" id="lbRoad">–</div>';
+  L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
+  return d;
+}});
+new LiveBox({position: 'topright'}).addTo(map);
 // bij elke draaiing: kompas en windpijlen bijwerken (de markers zelf blijven rechtop)
 map.on('rotate', () => {
   const b = canRotate ? map.getBearing() : 0;
@@ -1145,6 +1166,60 @@ function updateNav(lat, lon, acc) {
     else if (!onTimer || $('navStat').className === 'navstat') navStatus('', 'Op de route');
   } else if (!isOff) { offCount = 0; navStatus('', reliable ? 'Op de route' : 'GPS-signaal is onnauwkeurig'); }
 }
+/* infokaartje tijdens Volg mij: actueel weer, helling, wegtype */
+let liveWx = null, liveWxAt = null, liveWxTimer = null, livePos = null;
+function startLive() { $('liveBox').hidden = false; $('lbWx').textContent = 'Weer laden…'; $('lbWind').innerHTML = ''; liveWx = null; liveWxAt = null; clearInterval(liveWxTimer); liveWxTimer = setInterval(() => { if (livePos) fetchLiveWx(livePos[0], livePos[1]); }, 10 * 60000); }
+function stopLive() { $('liveBox').hidden = true; clearInterval(liveWxTimer); liveWxTimer = null; livePos = null; }
+async function fetchLiveWx(lat, lon) {
+  liveWxAt = [lat, lon, Date.now()];
+  try {
+    const j = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&current=temperature_2m,precipitation,weather_code,is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m&timezone=auto`)).json();
+    if (!j || !j.current) throw new Error();
+    liveWx = j.current; renderLiveWx();
+  } catch (e) { if (!liveWx) $('lbWx').textContent = 'Weer niet beschikbaar'; }
+}
+function renderLiveWx() {
+  const c = liveWx; if (!c) return;
+  $('lbWx').innerHTML = `${wxIcon(c.weather_code, c.is_day !== 0, 30)}<span>${esc(nf0.format(c.temperature_2m))} °C${c.precipitation > 0 ? ` · ${esc(nf1.format(c.precipitation))} mm` : ''}<br><span style="font-weight:400;font-size:12.5px">${esc(WMO(c.weather_code))}</span></span>`;
+  let rel = '';
+  if (lastHeading !== null) {
+    const head = c.wind_speed_10m * Math.cos((c.wind_direction_10m - lastHeading) * Math.PI / 180);
+    rel = head > 5 ? '<span class="tag h">tegen</span>' : head < -5 ? '<span class="tag t">mee</span>' : '<span class="tag c">zij</span>';
+  }
+  $('lbWind').innerHTML = `${arrowSvg(c.wind_direction_10m, '#55636b', 18, true)}<span>${esc(nf0.format(c.wind_speed_10m))} km/u</span>${rel}<span style="width:100%;font-size:12px;color:#5a6678">uit ${esc(dirName(c.wind_direction_10m))}, stoten ${esc(nf0.format(c.wind_gusts_10m))}</span>`;
+}
+function updateLive(lat, lon) {
+  livePos = [lat, lon];
+  // weer: bij de start en opnieuw na 5 km verplaatsing (daarnaast elke 10 minuten)
+  if (!liveWxAt || hav(liveWxAt[0], liveWxAt[1], lat, lon) > 5000) fetchLiveWx(lat, lon);
+  else renderLiveWx();
+  const onRoute = route && prog !== null && !isOff;
+  if (!onRoute) {
+    $('lbSlope').textContent = '–'; $('lbNext').textContent = ''; $('lbNext').className = 'lb-sub';
+    $('lbRoad').textContent = route ? 'Naast de route' : 'Geen route';
+    return;
+  }
+  const P = route.prof, k = Math.min(P.g.length - 1, Math.max(0, Math.round(prog / STEP))), g = P.g[k];
+  const arrow = g > 0.5 ? '↑' : g < -0.5 ? '↓' : '→';
+  $('lbSlope').innerHTML = `<i style="background:${slopeCol(g)}"></i>${arrow} ${esc(nf1.format(Math.abs(g)))} %`;
+  // steilste stuk in de komende 500 m
+  let up = 0, dn = 0;
+  for (let q = k + 1; q <= Math.min(P.g.length - 1, k + 25); q++) { up = Math.max(up, P.g[q]); dn = Math.min(dn, P.g[q]); }
+  const upL = S.up >= 20 ? Infinity : S.up, dnL = S.down >= 20 ? Infinity : S.down;
+  let nx = '', warn = false;
+  if (up >= 2 || dn <= -2) {
+    const useUp = up >= -dn, v = useUp ? up : -dn;
+    nx = `Komende 500 m: tot ${nf1.format(v)} % ${useUp ? 'klimmen' : 'dalen'}`;
+    warn = useUp ? up > upL : -dn > dnL;
+  } else nx = 'Komende 500 m: vlak';
+  $('lbNext').textContent = nx; $('lbNext').className = 'lb-sub' + (warn ? ' warn' : '');
+  const c = route.cls[idxAt(prog)] || {cat: 'luw'};
+  const extra = [c.net === 'kp' ? 'knooppunt' : c.net ? 'fietsnetwerk' : '', c.rough ? 'onverhard' : '', c.cobble ? 'kasseien' : ''].filter(Boolean).join(' · ');
+  $('lbRoad').innerHTML = `<i style="background:${CAT[c.cat][1]}"></i>${esc(CAT[c.cat][0])}`;
+  if (extra) $('lbRoad').insertAdjacentHTML('beforeend', `<span style="font:400 12.5px Barlow,Arial,sans-serif;color:#3b4a52;width:100%;display:block"></span>`), $('lbRoad').lastChild.textContent = extra;
+  $('lbRoad').style.flexWrap = 'wrap';
+}
+
 /* rijrichting boven tijdens Volg mij */
 let headUp = store.get('headUp', true), lastHeading = null;
 function routeHeading() { // richting van de route vanaf je positie over de volgende ~80 m
@@ -1173,7 +1248,7 @@ function toggleHeadUp() {
   busy(headUp ? 'Rijrichting boven' : 'Noorden boven'); setTimeout(() => busy(), 1500);
 }
 function stopFollow() {
-  lastHeading = null; setMapBearing(0);
+  lastHeading = null; setMapBearing(0); stopLive();
   if (watchId !== null) navigator.geolocation.clearWatch(watchId);
   watchId = null; prog = null; offCount = 0; isOff = false;
   if (meMarker) { map.removeLayer(meMarker); meMarker = null; }
@@ -1186,7 +1261,7 @@ $('follow').addEventListener('click', () => {
   if (!navigator.geolocation) { showErr('Je toestel geeft geen locatie door.'); return; }
   $('followTxt').textContent = 'Stop volgen'; $('follow').classList.add('on'); $('fab').setAttribute('aria-pressed', 'true'); $('fabTxt').textContent = 'Stop'; $('fab').setAttribute('aria-label', 'Stop met volgen');
   $('navbar').hidden = false; $('navRest').textContent = 'Locatie zoeken…'; $('navEta').textContent = ''; navStatus('', 'Het scherm blijft aan zolang je je positie volgt.');
-  keepAwake();
+  keepAwake(); startLive();
   let first = true;
   watchId = navigator.geolocation.watchPosition(p => {
     const ll = [p.coords.latitude, p.coords.longitude];
@@ -1195,6 +1270,7 @@ $('follow').addEventListener('click', () => {
     if (first) { map.setView(ll, Math.max(map.getZoom(), 16)); first = false; if (innerWidth < 900) closePanel(); }
     updateNav(ll[0], ll[1], p.coords.accuracy);
     applyHeading(p.coords);
+    updateLive(ll[0], ll[1]);
     if (headUp && canRotate) {
       // je positie op ongeveer twee derde van de hoogte, zodat je meer ziet van wat voor je ligt
       const sz = map.getSize(), pt = map.latLngToContainerPoint(ll);

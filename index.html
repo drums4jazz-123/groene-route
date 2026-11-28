@@ -131,6 +131,15 @@ input[type=range]{width:100%;height:44px;accent-color:var(--brand)}
 .wmark{display:flex;flex-direction:column;align-items:center;gap:1px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))}
 .wmark .ws{font:700 12px/1 Barlow,Arial,sans-serif;background:#fff;color:#111;border-radius:5px;padding:1px 4px 1px 2px;display:inline-flex;align-items:center;gap:2px}
 .vmark{width:22px;height:22px;border-radius:50%;background:var(--red);color:#fff;border:2px solid #fff;display:grid;place-items:center;font:700 14px Arial,sans-serif;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.holdring{position:absolute;z-index:650;width:88px;height:88px;margin:-44px 0 0 -44px;pointer-events:none}
+.holdring[hidden]{display:none}
+.holdring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.holdring circle{fill:none;stroke-width:6}
+.holdring .bg{stroke:rgba(255,255,255,.85);fill:rgba(29,79,145,.18)}
+.holdring .fg{stroke:var(--brand);stroke-linecap:round;stroke-dasharray:151;stroke-dashoffset:151}
+.holdring.run .fg{animation:holdfill 2s linear forwards}
+@keyframes holdfill{to{stroke-dashoffset:0}}
+#map{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .me{width:18px;height:18px;border-radius:50%;background:var(--blue);border:3px solid #fff;box-shadow:0 0 0 6px rgba(36,87,214,.25)}
 .leaflet-popup-content{font:14px/1.4 Barlow,Arial,sans-serif;margin:10px 12px}
 .leaflet-popup-content b{font-weight:600}
@@ -156,11 +165,11 @@ input[type=range]{width:100%;height:44px;accent-color:var(--brand)}
     <div id="scroll">
       <section class="sec">
         <h2>Van en naar</h2>
-        <div class="pt"><span class="dot a">A</span><input id="inA" type="search" placeholder="Vertrek: adres of tik op kaart" autocomplete="off" enterkeyhint="search"><button class="icon" id="gpsA" aria-label="Mijn locatie als vertrek" title="Mijn locatie"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3" stroke="currentColor" stroke-width="2"/></svg></button></div>
+        <div class="pt"><span class="dot a">A</span><input id="inA" type="search" placeholder="Vertrek: adres of hou vast op kaart" autocomplete="off" enterkeyhint="search"><button class="icon" id="gpsA" aria-label="Mijn locatie als vertrek" title="Mijn locatie"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3" stroke="currentColor" stroke-width="2"/></svg></button></div>
         <div class="results" id="resA"></div>
-        <div class="pt"><span class="dot b">B</span><input id="inB" type="search" placeholder="Bestemming: adres of tik op kaart" autocomplete="off" enterkeyhint="search"><button class="icon" id="swap" aria-label="Vertrek en bestemming omwisselen" title="Omwisselen"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v14M3 14l4 4 4-4M17 20V6M13 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+        <div class="pt"><span class="dot b">B</span><input id="inB" type="search" placeholder="Bestemming: adres of hou vast op kaart" autocomplete="off" enterkeyhint="search"><button class="icon" id="swap" aria-label="Vertrek en bestemming omwisselen" title="Omwisselen"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v14M3 14l4 4 4-4M17 20V6M13 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
         <div class="results" id="resB"></div>
-        <p class="hint" id="tapHint">Tik op de kaart om het vertrekpunt te kiezen. Markers kun je verslepen.</p>
+        <p class="hint" id="tapHint">Hou je vinger 2 seconden op de kaart om het vertrekpunt te kiezen. Markers kun je verslepen.</p>
       </section>
       <section class="sec">
         <h2>Voorkeuren</h2>
@@ -270,10 +279,32 @@ function setPoint(which, lat, lon, label, fromSearch) {
 }
 function markActive() {
   $('inA').classList.toggle('active', active === 'A'); $('inB').classList.toggle('active', active === 'B');
-  $('tapHint').textContent = `Tik op de kaart om ${active === 'A' ? 'het vertrekpunt' : 'de bestemming'} te kiezen. Markers kun je verslepen.`;
+  $('tapHint').textContent = `Hou je vinger 2 seconden op de kaart om ${active === 'A' ? 'het vertrekpunt' : 'de bestemming'} te kiezen. Markers kun je verslepen.`;
 }
 function updateGo() { $('go').disabled = !(S.A && S.B); }
-map.on('click', e => setPoint(active, e.latlng.lat, e.latlng.lng));
+// punt zetten: 2 seconden vasthouden op de kaart (vinger of muis)
+const HOLD_MS = 2000, HOLD_MOVE = 12, mapEl = map.getContainer(), pointers = new Set();
+let hold = null;
+const ring = document.createElement('div'); ring.className = 'holdring'; ring.hidden = true;
+ring.innerHTML = '<svg viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="24" class="bg"/><circle cx="30" cy="30" r="24" class="fg"/></svg>';
+mapEl.appendChild(ring);
+function cancelHold() { if (hold) { clearTimeout(hold.timer); hold = null; } ring.hidden = true; ring.classList.remove('run'); }
+mapEl.addEventListener('pointerdown', e => {
+  pointers.add(e.pointerId);
+  if (pointers.size > 1 || (e.pointerType === 'mouse' && e.button !== 0) || e.target.closest('.leaflet-marker-icon,.leaflet-control,.leaflet-popup')) { cancelHold(); return; }
+  const r = mapEl.getBoundingClientRect(), pt = L.point(e.clientX - r.left, e.clientY - r.top);
+  cancelHold();
+  ring.style.left = pt.x + 'px'; ring.style.top = pt.y + 'px'; ring.hidden = false;
+  void ring.offsetWidth; ring.classList.add('run');
+  hold = {id: e.pointerId, x: e.clientX, y: e.clientY, timer: setTimeout(() => {
+    const ll = map.containerPointToLatLng(pt), w = active;
+    cancelHold(); buzz(60); setPoint(w, ll.lat, ll.lng);
+  }, HOLD_MS)};
+}, true);
+mapEl.addEventListener('pointermove', e => { if (hold && e.pointerId === hold.id && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > HOLD_MOVE) cancelHold(); }, true);
+['pointerup', 'pointercancel', 'pointerleave'].forEach(t => mapEl.addEventListener(t, e => { pointers.delete(e.pointerId); if (hold && e.pointerId === hold.id) cancelHold(); }, true));
+map.on('zoomstart movestart', () => { if (hold) cancelHold(); });
+mapEl.addEventListener('contextmenu', e => e.preventDefault());
 ['A', 'B'].forEach(w => {
   $('in' + w).addEventListener('focus', () => { active = w; markActive(); });
   $('in' + w).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); search(w); } });
@@ -291,7 +322,7 @@ async function search(w) {
     const b = map.getBounds();
     const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=nl&q=${encodeURIComponent(q)}&viewbox=${b.getWest()},${b.getNorth()},${b.getEast()},${b.getSouth()}`;
     const res = await (await fetch(url)).json();
-    if (!res.length) { box.innerHTML = '<p class="hint" style="margin-left:34px">Niets gevonden. Probeer een plaatsnaam of tik op de kaart.</p>'; return; }
+    if (!res.length) { box.innerHTML = '<p class="hint" style="margin-left:34px">Niets gevonden. Probeer een plaatsnaam of hou je vinger 2 seconden op de kaart.</p>'; return; }
     box.innerHTML = '<ul>' + res.map((r, i) => `<li><button data-i="${i}">${esc(r.display_name)}</button></li>`).join('') + '</ul>';
     box.querySelectorAll('button').forEach(btn => btn.addEventListener('click', () => {
       const r = res[+btn.dataset.i]; box.innerHTML = '';

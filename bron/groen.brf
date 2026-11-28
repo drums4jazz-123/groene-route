@@ -1,6 +1,7 @@
 # Fietsroute "groen" - profiel voor BRouter
 # Afgeleid van trekking.brf (BRouter). Parameters worden door de app ingevuld:
-#   groen   0..1   voorkeur voor knooppunten, goede fietspaden, autoluwe wegen
+#   rustig  0..1   voorkeur voor autoluwe wegen, goede fietspaden en goed wegdek
+#   knoop   0..1   voorkeur voor het knooppuntennetwerk
 #   maxup   %      maximale toelaatbare helling
 #   maxdown %      maximale toelaatbare afdaling
 
@@ -8,7 +9,8 @@
 
 assign validForBikes = true
 
-assign groen   = {{G}}
+assign rustig  = {{R}}
+assign knoop   = {{K}}
 assign maxup   = {{UP}}
 assign maxdown = {{DOWN}}
 
@@ -27,8 +29,9 @@ assign downhillmaxslopecost = 1500
 assign elevationpenaltybuffer = 3
 assign elevationmaxbuffer     = 6
 
-# gewicht van de groen-voorkeur in de kostfactor
-assign gw = add 0.05 multiply 2.5 groen
+# gewichten van beide voorkeuren in de kostfactor
+assign gwr = add 0.05 multiply 2.5 rustig
+assign gwk = multiply 3 knoop
 
 assign turnInstructionMode = 0
 assign processUnusedTags   = false
@@ -118,13 +121,14 @@ assign q =
 # fietsnetwerk (knooppunten = rcn)
 assign netpen =
        if route_bicycle_rcn=yes then 0
-       else if any_cycleroute then 0.1
-       else 0.25
+       else if any_cycleroute then 0.15
+       else 0.35
 
-assign greenpen = add q add surfpen netpen
+assign rustpen = add q surfpen
+assign greenpen = add multiply gwr rustpen multiply gwk netpen
 
-assign turncost = if any_cycleroute then 40
-                  else if junction=roundabout then 0
+assign turncost = if junction=roundabout then 0
+                  else if any_cycleroute then sub 90 multiply 50 knoop
                   else 90
 
 assign initialclassifier = if route=ferry then 2 else 1
@@ -185,8 +189,8 @@ assign costfactor
   add max onewaypenalty accesspenalty
   if ( highway=steps ) then 60
   else if ( route=ferry ) then 5.67
-  else if ( highway=bridleway ) then add 3 multiply gw greenpen
-  else add 1 add multiply 0.2 surfpen multiply gw greenpen
+  else if ( highway=bridleway ) then add 3 greenpen
+  else add 1 add multiply 0.2 surfpen greenpen
 
 assign priorityclassifier =
   if      ( highway=motorway                          ) then  30

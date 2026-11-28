@@ -151,13 +151,14 @@ input[type=range]{width:100%;height:44px;accent-color:var(--brand)}
   #panel.small{transform:translateY(calc(100% - 64px - env(safe-area-inset-bottom)))}
   .head{border-radius:16px 16px 0 0;padding-top:8px;cursor:pointer}
   .handle{display:block;position:absolute;top:5px;left:50%;width:44px;height:4px;margin-left:-22px;border-radius:2px;background:rgba(255,255,255,.6)}
-  .head h1{font-size:23px}
-  .kp{width:36px;height:36px;font-size:15px}
+  .head h1{font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  body.panelopen .fab{display:none}
+  .kp{display:none}
 }
 @media(prefers-reduced-motion:reduce){#panel{transition:none}}
 </style>
 </head>
-<body>
+<body class="panelopen">
 <div id="app">
   <div id="map" role="application" aria-label="Kaart"></div>
   <aside id="panel">
@@ -173,9 +174,12 @@ input[type=range]{width:100%;height:44px;accent-color:var(--brand)}
       </section>
       <section class="sec">
         <h2>Voorkeuren</h2>
-        <label class="l" for="groen">Groen: knooppunten, fietspaden, autoluwe wegen</label>
-        <div class="slider"><input type="range" id="groen" min="0" max="100" step="5"><output id="groenOut"></output></div>
-        <p class="hint" id="groenTxt"></p>
+        <label class="l" for="rustig">Autoluwe wegen en goede fietspaden</label>
+        <div class="slider"><input type="range" id="rustig" min="0" max="100" step="5"><output id="rustigOut"></output></div>
+        <p class="hint" id="rustigTxt"></p>
+        <label class="l" for="knoop">Via knooppunten</label>
+        <div class="slider"><input type="range" id="knoop" min="0" max="100" step="5"><output id="knoopOut"></output></div>
+        <p class="hint" id="knoopTxt"></p>
         <label class="l" for="up">Maximale helling</label>
         <div class="slider"><input type="range" id="up" min="2" max="20" step="1"><output id="upOut"></output></div>
         <label class="l" for="down">Maximale afdaling</label>
@@ -239,7 +243,7 @@ const store = {
   set(k, v) { try { localStorage.setItem('gr_' + k, JSON.stringify(v)); } catch (e) {} }
 };
 const S = {
-  groen: store.get('groen', 70), up: store.get('up', 6), down: store.get('down', 8), speed: store.get('speed', 18),
+  rustig: store.get('rustig', store.get('groen', 70)), knoop: store.get('knoop', store.get('groen', 50)), up: store.get('up', 6), down: store.get('down', 8), speed: store.get('speed', 18),
   A: store.get('A', null), B: store.get('B', null), color: store.get('color', 'type'), layer: store.get('layer', 'Fietskaart (CyclOSM)')
 };
 let active = S.A ? 'B' : 'A';
@@ -372,20 +376,17 @@ function locate(cb) {
 $('gpsA').addEventListener('click', () => locate((la, lo) => { setPoint('A', la, lo); map.setView([la, lo], 14); }));
 
 /* ---------- voorkeuren ---------- */
-function groenText(g) {
-  if (g <= 15) return 'Vooral de kortste fietsbare weg.';
-  if (g <= 45) return 'Lichte voorkeur voor rustige wegen en fietspaden.';
-  if (g <= 75) return 'Duidelijke voorkeur voor knooppunten, fietspaden en autoluwe wegen.';
-  if (g <= 90) return 'Sterke voorkeur: omwegen worden aanvaard.';
-  return 'Maximaal groen: forse omwegen mogelijk.';
-}
+const PREFTXT = {
+  rustig: g => g <= 15 ? 'Geen voorkeur: vooral de kortste fietsbare weg.' : g <= 45 ? 'Lichte voorkeur voor autoluwe wegen en fietspaden.' : g <= 75 ? 'Duidelijke voorkeur voor autoluwe wegen, goede fietspaden en goed wegdek.' : g <= 90 ? 'Sterke voorkeur: omwegen om drukke wegen te vermijden worden aanvaard.' : 'Maximaal: forse omwegen mogelijk om drukke wegen te vermijden.',
+  knoop: g => g <= 15 ? 'Knooppunten maken niet uit.' : g <= 45 ? 'Lichte voorkeur voor het knooppuntennetwerk.' : g <= 75 ? 'Duidelijke voorkeur: de route volgt waar mogelijk de knooppunten.' : g <= 90 ? 'Sterke voorkeur: omwegen om op het knooppuntennetwerk te blijven.' : 'Maximaal: zo veel mogelijk via knooppunten, ook met forse omwegen.'
+};
 const limTxt = v => v >= 20 ? 'geen' : v + ' %';
 function initPrefs() {
   const dep = new Date(Math.ceil(Date.now() / 9e5) * 9e5);
   $('dep').value = new Date(dep - dep.getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
-  [['groen', v => v + ' %'], ['up', limTxt], ['down', limTxt]].forEach(([k, f]) => {
+  [['rustig', v => v + ' %'], ['knoop', v => v + ' %'], ['up', limTxt], ['down', limTxt]].forEach(([k, f]) => {
     const el = $(k); el.value = S[k];
-    const upd = () => { S[k] = +el.value; $(k + 'Out').textContent = f(S[k]); store.set(k, S[k]); if (k === 'groen') $('groenTxt').textContent = groenText(S.groen); if (route) { staleHint(); if (k !== 'groen') { analyseSlopes(); renderStats(); } } };
+    const upd = () => { S[k] = +el.value; $(k + 'Out').textContent = f(S[k]); store.set(k, S[k]); if (PREFTXT[k]) $(k + 'Txt').textContent = PREFTXT[k](S[k]); if (route) { staleHint(); if (!PREFTXT[k]) { analyseSlopes(); renderStats(); } } };
     el.addEventListener('input', upd); upd();
   });
   $('speed').value = S.speed;
@@ -397,10 +398,10 @@ function staleHint() { $('err').innerHTML = '<div class="msg info">Voorkeuren ge
 /* ---------- BRouter ---------- */
 function profileText() {
   const lim = v => v >= 20 ? 40 : v;
-  return PROFILE_TPL.replace('{{G}}', (S.groen / 100).toFixed(2)).replace('{{UP}}', lim(S.up)).replace('{{DOWN}}', lim(S.down));
+  return PROFILE_TPL.replace('{{R}}', (S.rustig / 100).toFixed(2)).replace('{{K}}', (S.knoop / 100).toFixed(2)).replace('{{UP}}', lim(S.up)).replace('{{DOWN}}', lim(S.down));
 }
 async function profileId(force) {
-  const key = `${S.groen}|${S.up}|${S.down}`;
+  const key = `${S.rustig}|${S.knoop}|${S.up}|${S.down}`;
   if (profileCache[key] && !force) return profileCache[key];
   const r = await fetch(BROUTER + '/profile', {method: 'POST', headers: {'Content-Type': 'text/plain'}, body: profileText()});
   const t = await r.text(); let j;
@@ -413,7 +414,7 @@ function brouterError(t) {
   if (/from-position not mapped/i.test(t)) return 'Het vertrekpunt ligt te ver van een fietsbare weg. Verplaats de groene marker.';
   if (/to-position not mapped/i.test(t)) return 'De bestemming ligt te ver van een fietsbare weg. Verplaats de rode marker.';
   if (/not mapped/i.test(t)) return 'Een punt ligt buiten het gebied met kaartdata of te ver van een weg.';
-  if (/killed|timeout|time limit/i.test(t)) return 'De route is te lang of te ingewikkeld voor de server. Kies dichterbij gelegen punten of verlaag Groen.';
+  if (/killed|timeout|time limit/i.test(t)) return 'De route is te lang of te ingewikkeld voor de server. Kies dichterbij gelegen punten of verlaag de voorkeuren voor rustige wegen en knooppunten.';
   if (/no track found|target island/i.test(t)) return 'Er is geen fietsbare route gevonden tussen deze punten.';
   return 'Route berekenen mislukt: ' + t.slice(0, 160);
 }
@@ -575,13 +576,13 @@ function renderStats() {
   const tot = R.total || 1, pct = v => Math.round(v / tot * 100);
   const time = R.total / (S.speed / 3.6);
   $('figs').innerHTML = [
-    [nf1.format(km) + ' km', 'afstand'], [hm(time), `aan ${S.speed} km/u`], [pct(sum.fiets + sum.luw) + ' %', 'groen'],
-    [nf0.format(R.ascend) + ' m', 'stijgen'], [nf0.format(R.descend) + ' m', 'dalen'],
+    [nf1.format(km) + ' km', 'afstand'], [hm(time), `aan ${S.speed} km/u`], [`${nf0.format(R.ascend)}<small style="font-size:16px;color:var(--muted)"> / ${nf0.format(R.descend)}</small> m`, 'stijgen / dalen'],
+    [pct(sum.fiets + sum.luw) + ' %', 'rustig'], [pct(kp) + ' %', 'via knooppunten'],
     [R.viol.length ? `<span style="color:var(--red)">${R.viol.length}</span>` : '0', 'te steile stukken']
   ].map(([b, s]) => `<div><b>${b}</b><span>${s}</span></div>`).join('');
   const rows = [['Fietspad', sum.fiets, CAT.fiets[1]], ['Autoluw', sum.luw, CAT.luw[1]], ['Gemengd verkeer', sum.gemengd, CAT.gemengd[1]], ['Druk, geen fietspad', sum.druk, CAT.druk[1]], ['Op knooppunten', kp, '#0b5e34'], ['Fietsnetwerk totaal', net, '#6a9f80'], ['Onverhard', rough, '#7a5530'], ['Kasseien', cob, '#8a8a8a']];
   $('bars').innerHTML = rows.filter((r, i) => i < 5 || r[1] > 0).map(([n, v, c]) => `<div class="bar"><span>${n}</span><i><em style="width:${pct(v)}%;background:${c}"></em></i><b>${pct(v)} %</b></div>`).join('');
-  $('headTitle').textContent = `${nf1.format(km)} km · ${pct(sum.fiets + sum.luw)} % groen`;
+  $('headTitle').textContent = `${nf1.format(km)} km · ${pct(sum.fiets + sum.luw)} % rustig · ${pct(kp)} % knp`;
   renderViolList();
 }
 function renderViolList() {
@@ -869,8 +870,8 @@ renderCal();
 
 /* ---------- paneel (gsm) ---------- */
 const panel = $('panel');
-function closePanel() { panel.classList.add('small'); $('chev').setAttribute('d', 'M4 8l6 6 6-6'); }
-function openPanel() { panel.classList.remove('small'); $('chev').setAttribute('d', 'M4 12l6-6 6 6'); }
+function closePanel() { panel.classList.add('small'); document.body.classList.remove('panelopen'); $('chev').setAttribute('d', 'M4 8l6 6 6-6'); }
+function openPanel() { panel.classList.remove('small'); document.body.classList.add('panelopen'); $('chev').setAttribute('d', 'M4 12l6-6 6 6'); }
 $('head').addEventListener('click', e => { if (innerWidth >= 900) return; panel.classList.contains('small') ? openPanel() : closePanel(); });
 
 /* ---------- start ---------- */

@@ -160,6 +160,7 @@ button.ok{background:var(--brand);border-color:var(--brand);color:#fff}
 .leaflet-popup-content{font:14px/1.4 Barlow,Arial,sans-serif;margin:10px 12px}
 .leaflet-popup-content b{font-weight:600}
 .leaflet-control-layers{font:14px Barlow,sans-serif}
+.compass{line-height:0;filter:drop-shadow(0 1px 3px rgba(0,0,0,.35));pointer-events:none}
 @media(max-width:899px){
   #app{grid-template-columns:1fr;grid-template-rows:1fr}
   #map{grid-column:1;grid-row:1}
@@ -285,6 +286,21 @@ const layers = {
 const overlays = {'Fietsnetwerken en knooppunten': L.tileLayer('https://tile.waymarkedtrails.org/cycling/{z}/{x}/{y}.png', {maxZoom: 18, opacity: .75, attribution: 'Waymarked Trails'})};
 (layers[S.layer] || layers['Fietskaart (CyclOSM)']).addTo(map);
 L.control.layers(layers, overlays, {position: 'topright'}).addTo(map);
+// kompasroos: de kaart staat altijd met het noorden naar boven
+const Compass = L.Control.extend({onAdd() {
+  const d = L.DomUtil.create('div', 'compass');
+  d.setAttribute('role', 'img'); d.setAttribute('aria-label', 'Kompas: noorden is boven');
+  d.innerHTML = `<svg viewBox="0 0 64 64" width="60" height="60" aria-hidden="true">
+    <circle cx="32" cy="32" r="30" fill="rgba(255,255,255,.92)" stroke="#1d4f91" stroke-width="2"/>
+    <g stroke="#9aa7b6" stroke-width="1.2">${[45, 135, 225, 315].map(a => `<line x1="32" y1="9" x2="32" y2="14" transform="rotate(${a} 32 32)"/>`).join('')}</g>
+    <path d="M32 11 L38 32 L32 29 L26 32 Z" fill="#cf2a1f"/><path d="M32 53 L38 32 L32 35 L26 32 Z" fill="#1d4f91"/>
+    <circle cx="32" cy="32" r="2.6" fill="#fff" stroke="#15201b" stroke-width="1"/>
+    <g font-family="Barlow Condensed, Arial, sans-serif" font-weight="700" font-size="10" text-anchor="middle" fill="#15201b">
+      <text x="32" y="9.5" fill="#cf2a1f">N</text><text x="57.5" y="35.5">O</text><text x="32" y="61">Z</text><text x="6.5" y="35.5">W</text></g></svg>`;
+  L.DomEvent.disableClickPropagation(d);
+  return d;
+}});
+new Compass({position: 'topright'}).addTo(map);
 map.on('baselayerchange', e => store.set('layer', e.name));
 const routeLayer = L.layerGroup().addTo(map), wxLayer = L.layerGroup().addTo(map), violLayer = L.layerGroup().addTo(map);
 const pinIcon = (t, c) => L.divIcon({className: '', html: `<div class="pin" style="background:${c}"><span>${t}</span></div>`, iconSize: [30, 30], iconAnchor: [15, 30]});

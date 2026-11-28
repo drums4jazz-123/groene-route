@@ -396,49 +396,118 @@ function initPrefs() {
 function staleHint() { $('err').innerHTML = '<div class="msg info">Voorkeuren gewijzigd. Tik op <b>Bereken route</b> om ze toe te passen.</div>'; }
 
 /* ---------- BRouter ---------- */
-function profileText() {
+function profileText(P) {
   const lim = v => v >= 20 ? 40 : v;
-  return PROFILE_TPL.replace('{{R}}', (S.rustig / 100).toFixed(2)).replace('{{K}}', (S.knoop / 100).toFixed(2)).replace('{{UP}}', lim(S.up)).replace('{{DOWN}}', lim(S.down));
+  return PROFILE_TPL.replace('{{R}}', (P.rustig / 100).toFixed(2)).replace('{{K}}', (P.knoop / 100).toFixed(2)).replace('{{UP}}', lim(P.up)).replace('{{DOWN}}', lim(P.down));
 }
-async function profileId(force) {
-  const key = `${S.rustig}|${S.knoop}|${S.up}|${S.down}`;
+async function profileId(P, force) {
+  const key = `${P.rustig}|${P.knoop}|${P.up}|${P.down}`;
   if (profileCache[key] && !force) return profileCache[key];
-  const r = await fetch(BROUTER + '/profile', {method: 'POST', headers: {'Content-Type': 'text/plain'}, body: profileText()});
+  const r = await fetch(BROUTER + '/profile', {method: 'POST', headers: {'Content-Type': 'text/plain'}, body: profileText(P)});
   const t = await r.text(); let j;
-  try { j = JSON.parse(t); } catch (e) { throw new Error(brouterError(t)); }
+  try { j = JSON.parse(t); } catch (e) { throw routeErr(t); }
   if (j.error) throw new Error('Profielfout: ' + j.error);
   return (profileCache[key] = j.profileid);
 }
+const isHeavy = t => /killed|timeout|timed out|time limit|too long|too complex|maximum/i.test(t);
 function brouterError(t) {
   if (/retry later/i.test(t)) return 'De BRouter-server is even overbelast. Probeer het over een minuut opnieuw.';
-  if (/from-position not mapped/i.test(t)) return 'Het vertrekpunt ligt te ver van een fietsbare weg. Verplaats de groene marker.';
-  if (/to-position not mapped/i.test(t)) return 'De bestemming ligt te ver van een fietsbare weg. Verplaats de rode marker.';
+  if (/from-position not mapped/i.test(t)) return 'Het vertrekpunt ligt te ver van een fietsbare weg. Verplaats marker A.';
+  if (/to-position not mapped/i.test(t)) return 'De bestemming ligt te ver van een fietsbare weg. Verplaats marker B.';
   if (/not mapped/i.test(t)) return 'Een punt ligt buiten het gebied met kaartdata of te ver van een weg.';
-  if (/killed|timeout|time limit/i.test(t)) return 'De route is te lang of te ingewikkeld voor de server. Kies dichterbij gelegen punten of verlaag de voorkeuren voor rustige wegen en knooppunten.';
+  if (isHeavy(t)) return 'De routeserver kan deze rit nu niet berekenen, ook niet in delen. Probeer het later opnieuw.';
   if (/no track found|target island/i.test(t)) return 'Er is geen fietsbare route gevonden tussen deze punten.';
   return 'Route berekenen mislukt: ' + t.slice(0, 160);
 }
-async function fetchRoute() {
-  const ll = `${S.A.lon.toFixed(6)},${S.A.lat.toFixed(6)}|${S.B.lon.toFixed(6)},${S.B.lat.toFixed(6)}`;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const pid = await profileId(attempt > 0);
+function routeErr(t) { const e = new Error(brouterError(t)); e.heavy = isHeavy(t); e.busy = /retry later/i.test(t); return e; }
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function fetchRoute(P, a, b) {
+  a = a || S.A; b = b || S.B;
+  const ll = `${a.lon.toFixed(6)},${a.lat.toFixed(6)}|${b.lon.toFixed(6)},${b.lat.toFixed(6)}`;
+  let fresh = false, retried = false;
+  for (;;) {
+    const pid = await profileId(P, fresh);
     const r = await fetch(`${BROUTER}?lonlats=${ll}&profile=${pid}&alternativeidx=${altIdx}&format=geojson`);
     const t = await r.text();
     if (r.ok && t.trim().startsWith('{')) return JSON.parse(t);
-    if (attempt === 0 && /profile|not found|unknown/i.test(t) && !/not mapped/i.test(t)) continue;
-    throw new Error(brouterError(t));
+    if (!fresh && /profile|not found|unknown/i.test(t) && !/not mapped/i.test(t)) { fresh = true; continue; }   // profiel verlopen op de server
+    if (!retried && /retry later/i.test(t)) { retried = true; busy('Server druk, even geduld…'); await wait(4000); continue; }
+    throw routeErr(t);
   }
+}
+// Lukt de berekening niet binnen de rekentijd van de server, dan stapsgewijs lichtere voorkeuren:
+// eerst de wegvoorkeuren afzwakken, dan de hellingsgrens loslaten. De markering van te steile
+// stukken blijft altijd je eigen grens volgen.
+function fallbackLevels() {
+  const base = {rustig: S.rustig, knoop: S.knoop, up: S.up, down: S.down};
+  const f = k => ({...base, rustig: Math.round(base.rustig * k / 5) * 5, knoop: Math.round(base.knoop * k / 5) * 5});
+  const levels = [base, f(0.6), f(0.3), {...f(0.3), up: 20, down: 20}, {rustig: 0, knoop: 0, up: 20, down: 20}];
+  return levels.filter((l, i) => !levels.slice(0, i).some(m => JSON.stringify(m) === JSON.stringify(l)));
+}
+const prefTxt = P => `rustig ${P.rustig} %, knooppunten ${P.knoop} %, helling ${limTxt(P.up)}, afdaling ${limTxt(P.down)}`;
+// eerste lukkende voorkeur per traject, van je eigen voorkeuren naar lichter
+async function legWithLevels(levels, a, b, label) {
+  for (let i = 0; i < levels.length; i++) {
+    if (label) busy(`${label}${i ? ' (lichtere voorkeuren)' : ''}…`);
+    try { return {gj: await fetchRoute(levels[i], a, b), used: levels[i]}; }
+    catch (e) { if (!e.heavy || i === levels.length - 1) throw e; }
+  }
+}
+// laatste redmiddel: rit opsplitsen in delen van hoogstens ~50 km
+async function splitRoute(levels) {
+  const dist = hav(S.A.lat, S.A.lon, S.B.lat, S.B.lon), n = Math.max(2, Math.ceil(dist / 50000));
+  const pts = [S.A];
+  for (let k = 1; k < n; k++) pts.push({lat: S.A.lat + (S.B.lat - S.A.lat) * k / n, lon: S.A.lon + (S.B.lon - S.A.lon) * k / n});
+  pts.push(S.B);
+  const legs = [];
+  for (let k = 0; k < n; k++) {
+    let res = null, lastErr = null;
+    // ligt een tussenpunt niet bij een weg, dan het punt wat verschuiven
+    const shifts = k < n - 1 ? [[0, 0], [0.012, 0], [-0.012, 0], [0, 0.018], [0, -0.018]] : [[0, 0]];
+    for (const [dla, dlo] of shifts) {
+      const b = k < n - 1 ? {lat: pts[k + 1].lat + dla, lon: pts[k + 1].lon + dlo} : pts[k + 1];
+      try { res = await legWithLevels(levels, pts[k], b, `Lange rit: deel ${k + 1} van ${n} berekenen`); pts[k + 1] = b; break; }
+      catch (e) { lastErr = e; if (!/not mapped|Verplaats|buiten het gebied/i.test(e.message)) throw e; }
+    }
+    if (!res) throw lastErr;
+    legs.push(res);
+  }
+  // samenvoegen tot één route
+  const coords = [], msgs = [null]; let len = 0, asc = 0;
+  legs.forEach((l, k) => {
+    const f = l.gj.features[0], c = f.geometry.coordinates, m = f.properties.messages || [];
+    coords.push(...(k ? c.slice(1) : c));
+    if (!msgs[0] && m[0]) msgs[0] = m[0];
+    msgs.push(...m.slice(1));
+    len += +f.properties['track-length'] || 0; asc += +f.properties['filtered ascend'] || 0;
+  });
+  if (!msgs[0]) msgs.length = 0;
+  const gj = {type: 'FeatureCollection', features: [{type: 'Feature', properties: {'track-length': String(len), 'filtered ascend': String(asc), messages: msgs}, geometry: {type: 'LineString', coordinates: coords}}]};
+  const lightest = legs.map(l => l.used).reduce((m, u) => levels.indexOf(u) > levels.indexOf(m) ? u : m, levels[0]);
+  return {gj, used: lightest, parts: n};
 }
 async function calc() {
   if (!(S.A && S.B)) return;
   $('err').innerHTML = '';
   busy('Route berekenen…');
   try {
-    const gj = await fetchRoute();
-    route = parseRoute(gj); prog = null; offCount = 0; isOff = false;
+    const levels = fallbackLevels();
+    let gj = null, used = null, parts = 1;
+    for (let i = 0; i < levels.length; i++) {
+      if (i) busy(`Route te zwaar, opnieuw met lichtere voorkeuren (${i}/${levels.length - 1})…`);
+      try { gj = await fetchRoute(levels[i]); used = levels[i]; break; }
+      catch (e) { if (!e.heavy) throw e; }
+    }
+    if (!gj) ({gj, used, parts} = await splitRoute(levels));
+    route = parseRoute(gj); route.used = used; prog = null; offCount = 0; isOff = false;
     drawRoute(); analyseSlopes(); renderStats(); fitRoute();
     $('resSec').hidden = false;
     $('altN').textContent = altIdx ? `(${altIdx + 1}/4)` : '';
+    if (parts > 1 || used !== levels[0]) {
+      const how = parts > 1 ? `De rit was te lang voor één berekening en is in ${parts} delen berekend en samengevoegd. ` : 'Met je eigen voorkeuren duurde de berekening te lang voor de server. ';
+      const pref = used !== levels[0] ? `Dit is de route die het best aansluit, berekend met ${esc(prefTxt(used))}.` : 'Alle delen gebruiken je eigen voorkeuren.';
+      $('err').innerHTML = `<div class="msg info"><b>Aangepaste route.</b> ${how}${pref} Stukken boven je eigen hellingsgrens zijn nog steeds aangeduid.</div>`;
+    }
     busy();
     loadWeather();
   } catch (e) {

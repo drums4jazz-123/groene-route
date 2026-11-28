@@ -108,6 +108,17 @@ input[type=range]{width:100%;height:44px;accent-color:var(--brand)}
 .calstats b{display:block;font:700 22px/1.1 "Barlow Condensed",sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
 .calstats span{font-size:13px;color:var(--muted)}
 .calkm{width:9em;height:44px;font:16px Barlow,sans-serif;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.pick{min-width:250px}
+.pick b{display:block;margin-bottom:8px;font-weight:600}
+.pick .row{flex-wrap:nowrap}
+.pick button{flex:1;color:#fff;border:0;font-size:15px;padding:0 10px}
+.pick .pa{background:var(--brand)}.pick .pb{background:var(--red)}
+button.ok{background:var(--brand);border-color:var(--brand);color:#fff}
+.saved{list-style:none;margin:0;padding:0}
+.saved li{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+.saved .nm{font-weight:600;overflow-wrap:anywhere}
+.saved .sub{font-size:14px;color:var(--muted);margin:2px 0 8px}
+.saved button.del[data-armed]{background:var(--red);border-color:var(--red);color:#fff}
 .foot{font-size:13px;color:var(--muted)}
 .foot a{color:inherit}
 .navbar{position:fixed;left:50%;top:max(10px,env(safe-area-inset-top));transform:translateX(-50%);z-index:1002;width:min(92vw,420px);background:var(--bg);color:var(--ink);border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.3);overflow:hidden}
@@ -170,7 +181,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--brand)}
         <div class="results" id="resA"></div>
         <div class="pt"><span class="dot b">B</span><input id="inB" type="search" placeholder="Bestemming: adres of hou vast op kaart" autocomplete="off" enterkeyhint="search"><button class="icon" id="swap" aria-label="Vertrek en bestemming omwisselen" title="Omwisselen"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v14M3 14l4 4 4-4M17 20V6M13 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
         <div class="results" id="resB"></div>
-        <p class="hint" id="tapHint">Hou je vinger 2 seconden op de kaart om het vertrekpunt te kiezen. Markers kun je verslepen.</p>
+        <p class="hint" id="tapHint">Hou je vinger 2 seconden op de kaart en kies dan vertrek of bestemming. Markers kun je verslepen.</p>
       </section>
       <section class="sec">
         <h2>Voorkeuren</h2>
@@ -191,8 +202,14 @@ input[type=range]{width:100%;height:44px;accent-color:var(--brand)}
         <button class="primary" id="go" disabled>Bereken route</button>
         <div id="err"></div>
       </section>
+      <section class="sec" id="savedSec">
+        <h2>Bewaarde routes</h2>
+        <div id="savedList"></div>
+      </section>
       <section class="sec" id="resSec" hidden>
-        <div class="row" style="justify-content:space-between"><h2 style="margin:0">Route</h2><div class="row"><button id="alt" title="Toon een alternatieve route">Alternatief <span id="altN"></span></button><button id="gpx">GPX</button></div></div>
+        <div class="row" style="justify-content:space-between"><h2 style="margin:0">Route</h2><div class="row"><button id="alt" title="Toon een alternatieve route">Alternatief <span id="altN"></span></button><button id="gpx">GPX</button><button id="saveBtn">Bewaren</button></div></div>
+        <div id="saveBox" hidden><label class="l" for="saveName">Naam van de route</label><div class="pt"><input id="saveName" type="text" maxlength="80" autocomplete="off" enterkeyhint="done"><button id="saveOk" class="ok">Bewaar</button></div></div>
+        <div id="saveMsg"></div>
         <div class="figs" style="margin-top:10px" id="figs"></div>
         <div class="bars" id="bars"></div>
         <div class="chips" role="group" aria-label="Kleur van de route"><button id="cmType" aria-pressed="true">Kleur: wegtype</button><button id="cmSlope" aria-pressed="false">Kleur: helling</button></div>
@@ -235,6 +252,7 @@ const BROUTER = 'https://brouter.de/brouter';
 const $ = id => document.getElementById(id);
 const nf0 = new Intl.NumberFormat('nl-BE', {maximumFractionDigits: 0});
 const nf1 = new Intl.NumberFormat('nl-BE', {minimumFractionDigits: 1, maximumFractionDigits: 1});
+const pad2 = n => String(n).padStart(2, '0');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 /* ---------- instellingen ---------- */
@@ -284,7 +302,6 @@ function setPoint(which, lat, lon, label, fromSearch) {
 }
 function markActive() {
   $('inA').classList.toggle('active', active === 'A'); $('inB').classList.toggle('active', active === 'B');
-  $('tapHint').textContent = `Hou je vinger 2 seconden op de kaart om ${active === 'A' ? 'het vertrekpunt' : 'de bestemming'} te kiezen. Markers kun je verslepen.`;
 }
 function updateGo() { $('go').disabled = !(S.A && S.B); }
 // punt zetten: 2 seconden vasthouden op de kaart (vinger of muis)
@@ -295,6 +312,7 @@ ring.innerHTML = '<svg viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy
 mapEl.appendChild(ring);
 function cancelHold() { if (hold) { clearTimeout(hold.timer); hold = null; } ring.hidden = true; ring.classList.remove('run'); }
 mapEl.addEventListener('pointerdown', e => {
+  if (pickPop && !e.target.closest('.leaflet-popup')) { map.closePopup(pickPop); pickPop = null; }
   pointers.add(e.pointerId);
   if (pointers.size > 1 || (e.pointerType === 'mouse' && e.button !== 0) || e.target.closest('.leaflet-marker-icon,.leaflet-control,.leaflet-popup')) { cancelHold(); return; }
   const r = mapEl.getBoundingClientRect(), pt = L.point(e.clientX - r.left, e.clientY - r.top);
@@ -302,14 +320,26 @@ mapEl.addEventListener('pointerdown', e => {
   ring.style.left = pt.x + 'px'; ring.style.top = pt.y + 'px'; ring.hidden = false;
   void ring.offsetWidth; ring.classList.add('run');
   hold = {id: e.pointerId, x: e.clientX, y: e.clientY, timer: setTimeout(() => {
-    const ll = map.containerPointToLatLng(pt), w = active;
-    cancelHold(); buzz(60); setPoint(w, ll.lat, ll.lng);
+    const ll = map.containerPointToLatLng(pt);
+    cancelHold(); buzz(60); askPoint(ll);
   }, HOLD_MS)};
 }, true);
 mapEl.addEventListener('pointermove', e => { if (hold && e.pointerId === hold.id && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > HOLD_MOVE) cancelHold(); }, true);
 ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => mapEl.addEventListener(t, e => { pointers.delete(e.pointerId); if (hold && e.pointerId === hold.id) cancelHold(); }, true));
 map.on('zoomstart movestart', () => { if (hold) cancelHold(); });
 mapEl.addEventListener('contextmenu', e => e.preventDefault());
+let pickPop = null;
+function askPoint(ll) {
+  const el = document.createElement('div'); el.className = 'pick';
+  el.innerHTML = '<b>Dit punt gebruiken als</b><div class="row"><button class="pa" data-w="A">Vertrek</button><button class="pb" data-w="B">Bestemming</button></div>';
+  // closeOnClick uit: het loslaten na het vasthouden zou het venster anders meteen sluiten
+  const pop = L.popup({className: 'pickpop', autoPan: true, closeButton: true, closeOnClick: false}).setLatLng(ll).setContent(el).openOn(map);
+  pickPop = pop;
+  el.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    map.closePopup(pop); setPoint(b.dataset.w, ll.lat, ll.lng);
+    if (route && S.A && S.B) calc();
+  }));
+}
 // invoerveld verlaten zodra je ergens anders tikt (ook op de kaart, die zelf de focus niet wegneemt)
 let skipRestore = false;
 const restoreField = w => { if (S[w] && $('in' + w).value !== S[w].label) $('in' + w).value = S[w].label; };
@@ -499,7 +529,7 @@ async function calc() {
       catch (e) { if (!e.heavy) throw e; }
     }
     if (!gj) ({gj, used, parts} = await splitRoute(levels));
-    route = parseRoute(gj); route.used = used; prog = null; offCount = 0; isOff = false;
+    route = parseRoute(gj); route.used = used; route.gj = gj; prog = null; offCount = 0; isOff = false; resetSave();
     drawRoute(); analyseSlopes(); renderStats(); fitRoute();
     $('resSec').hidden = false;
     $('altN').textContent = altIdx ? `(${altIdx + 1}/4)` : '';
@@ -871,9 +901,89 @@ $('follow').addEventListener('click', () => {
   }, {enableHighAccuracy: true, maximumAge: 3000, timeout: 30000});
 });
 
+/* ---------- bewaarde routes ---------- */
+function loadRoutes() { const v = store.get('routes', []); return Array.isArray(v) ? v : []; }
+function storeRoutes(list) {
+  try { localStorage.setItem('gr_routes', JSON.stringify(list)); if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); return true; } catch (e) { return false; }
+}
+function compactGj(gj) {
+  const f = gj.features[0], p = f.properties;
+  return {c: f.geometry.coordinates.map(c => [+c[0].toFixed(6), +c[1].toFixed(6), c.length > 2 ? Math.round(c[2]) : 0]),
+    len: p['track-length'], asc: p['filtered ascend'], m: (p.messages || []).slice(1).map(r => [r[3], r[9] || ''])};
+}
+function expandGj(g) {
+  const head = ['Longitude', 'Latitude', 'Elevation', 'Distance', 'CostPerKm', 'ElevCost', 'TurnCost', 'NodeCost', 'InitialCost', 'WayTags', 'NodeTags', 'Time', 'Energy'];
+  return {type: 'FeatureCollection', features: [{type: 'Feature', properties: {'track-length': g.len, 'filtered ascend': g.asc,
+    messages: g.m.length ? [head, ...g.m.map(([d, t]) => ['', '', '', d, '', '', '', '', '', t, '', '', ''])] : []}, geometry: {type: 'LineString', coordinates: g.c}}]};
+}
+function routeShares(R) {
+  let rust = 0, kp = 0; R.segs.forEach(s => { const l = s.to - s.from; if (s.cat === 'fiets' || s.cat === 'luw') rust += l; if (s.net === 'kp') kp += l; });
+  return {rust: Math.round(rust / (R.total || 1) * 100), kp: Math.round(kp / (R.total || 1) * 100)};
+}
+function resetSave() { $('saveBox').hidden = true; $('saveMsg').innerHTML = ''; $('saveBtn').textContent = 'Bewaren'; $('saveBtn').disabled = false; }
+$('saveBtn').addEventListener('click', () => {
+  if (!route) return;
+  $('saveBox').hidden = !$('saveBox').hidden;
+  if (!$('saveBox').hidden) { $('saveName').value = `${S.A.label} → ${S.B.label}`.slice(0, 80); $('saveName').focus(); $('saveName').select(); }
+});
+function doSave() {
+  if (!route || !route.gj) return;
+  const name = $('saveName').value.trim() || `${S.A.label} → ${S.B.label}`;
+  const sh = routeShares(route), list = loadRoutes();
+  const item = {id: Date.now().toString(36), name: name.slice(0, 80), saved: new Date().toISOString(), A: S.A, B: S.B,
+    used: route.used || {rustig: S.rustig, knoop: S.knoop, up: S.up, down: S.down}, km: Math.round(route.total / 100) / 10, asc: route.ascend, rust: sh.rust, kp: sh.kp, gj: compactGj(route.gj)};
+  list.unshift(item);
+  if (!storeRoutes(list)) { $('saveMsg').innerHTML = '<div class="msg">Het geheugen van de app is vol. Wis eerst een of meer bewaarde routes.</div>'; return; }
+  $('saveBox').hidden = true; $('saveName').blur();
+  $('saveBtn').textContent = 'Bewaard'; $('saveBtn').disabled = true;
+  $('saveMsg').innerHTML = `<div class="msg info">Route bewaard als "${esc(item.name)}".</div>`;
+  renderSaved();
+}
+$('saveOk').addEventListener('click', doSave);
+$('saveName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doSave(); } });
+const fmtDate = iso => { const d = new Date(iso); return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`; };
+function renderSaved() {
+  const list = loadRoutes(), box = $('savedList');
+  if (!list.length) { box.innerHTML = '<p class="hint" style="margin:0">Nog geen bewaarde routes. Bereken een route en tik op <b>Bewaren</b>.</p>'; return; }
+  box.innerHTML = '<ul class="saved">' + list.map(r => `<li><div class="nm">${esc(r.name)}</div>
+    <div class="sub">${esc(nf1.format(r.km))} km · ${esc(r.rust)} % rustig · ${esc(r.kp)} % knp · ${esc(nf0.format(r.asc || 0))} m stijgen · bewaard ${esc(fmtDate(r.saved))}</div>
+    <div class="row"><button class="ok" data-load="${esc(r.id)}">Ophalen</button><button class="del" data-del="${esc(r.id)}">Wissen</button></div></li>`).join('') + '</ul>';
+}
+$('savedList').addEventListener('click', e => {
+  const lb = e.target.closest('[data-load]'), db = e.target.closest('[data-del]');
+  if (lb) openSaved(lb.dataset.load);
+  if (db) {
+    if (!db.hasAttribute('data-armed')) {   // eerst bevestigen
+      db.setAttribute('data-armed', ''); db.textContent = 'Zeker wissen?';
+      setTimeout(() => { if (db.isConnected) { db.removeAttribute('data-armed'); db.textContent = 'Wissen'; } }, 4000);
+      return;
+    }
+    storeRoutes(loadRoutes().filter(r => r.id !== db.dataset.del)); renderSaved();
+  }
+});
+function openSaved(id) {
+  const r = loadRoutes().find(x => x.id === id); if (!r) return;
+  try {
+    ['A', 'B'].forEach(w => { if (markers[w]) { map.removeLayer(markers[w]); delete markers[w]; } });
+    setPoint('A', r.A.lat, r.A.lon, r.A.label); setPoint('B', r.B.lat, r.B.lon, r.B.label);
+    const gj = expandGj(r.gj);
+    altIdx = 0; $('altN').textContent = '';
+    route = parseRoute(gj); route.used = r.used; route.gj = gj; prog = null; offCount = 0; isOff = false;
+    drawRoute(); analyseSlopes(); renderStats(); resetSave();
+    $('saveBtn').textContent = 'Bewaard'; $('saveBtn').disabled = true;
+    $('resSec').hidden = false;
+    // vertrektijd in het verleden? dan vanaf nu, zodat het weer klopt
+    const dep = $('dep').value ? new Date($('dep').value) : null;
+    if (!dep || dep < Date.now() - 18e5) { const d = new Date(Math.ceil(Date.now() / 9e5) * 9e5); $('dep').value = new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); }
+    $('err').innerHTML = `<div class="msg info"><b>${esc(r.name)}</b> opgehaald. Het weer is opnieuw bepaald voor je vertrektijd. Berekend met ${esc(prefTxt(r.used))}.</div>`;
+    fitRoute();
+    loadWeather();
+  } catch (e) { showErr('Deze bewaarde route kon niet geladen worden.'); }
+}
+renderSaved();
+
 /* ---------- woon-werkkalender ---------- */
 const MONTHS = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
-const pad2 = n => String(n).padStart(2, '0');
 const dkey = (y, m, d) => `${y}-${pad2(m + 1)}-${pad2(d)}`;
 const C = {days: new Set(), km: null};
 (function loadCal() {

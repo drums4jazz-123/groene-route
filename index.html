@@ -231,8 +231,12 @@ button.ok{background:var(--brand);border-color:var(--brand);color:#fff}
         <div class="calstats" id="calStats"></div>
         <label class="l" for="calKm">Afstand woon-werk, heen en terug (km)</label>
         <input type="number" id="calKm" min="0" max="300" step="0.5" inputmode="decimal" class="calkm" placeholder="bv. 24">
-        <div class="row" style="margin-top:12px"><button id="calExport">Back-up maken</button><button id="calImportBtn">Back-up terugzetten</button><input type="file" id="calImport" accept=".json,application/json" hidden></div>
-        <p class="hint" id="calMsg">De dagen worden op dit toestel bewaard. Maak af en toe een back-up, dan ben je ze niet kwijt als je de browsergegevens wist of van gsm wisselt.</p>
+      </section>
+      <section class="sec" id="bakSec">
+        <h2>Back-up</h2>
+        <p class="hint" style="margin:0 0 10px">Je fietsdagen en bewaarde routes staan alleen op dit toestel. Maak af en toe een back-up, dan ben je ze niet kwijt als je de browsergegevens wist of van gsm wisselt.</p>
+        <div class="row"><button id="calExport">Back-up maken</button><button id="calImportBtn">Back-up terugzetten</button><input type="file" id="calImport" accept=".json,application/json" hidden></div>
+        <p class="hint" id="calMsg" aria-live="polite"></p>
       </section>
       <section class="sec">
         <div class="row"><button id="follow">Volg mijn positie</button></div>
@@ -1026,23 +1030,35 @@ $('calNext').addEventListener('click', () => { if (++calM > 11) { calM = 0; calY
 $('calKm').value = C.km ?? '';
 $('calKm').addEventListener('change', () => { const v = parseFloat(String($('calKm').value).replace(',', '.')); C.km = v > 0 ? Math.min(300, v) : null; $('calKm').value = C.km ?? ''; saveCal(); renderCalStats(); });
 $('calExport').addEventListener('click', () => {
-  const data = JSON.stringify({app: 'Groene Route', type: 'woon-werk', km: C.km, days: [...C.days].sort()}, null, 1);
+  const routes = loadRoutes();
+  const data = JSON.stringify({app: 'Groene Route', type: 'back-up', version: 2, km: C.km, days: [...C.days].sort(), routes});
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], {type: 'application/json'}));
-  const t = new Date(); a.download = `woon-werk-${dkey(t.getFullYear(), t.getMonth(), t.getDate())}.json`; document.body.appendChild(a); a.click();
+  const t = new Date(); a.download = `groene-route-backup-${dkey(t.getFullYear(), t.getMonth(), t.getDate())}.json`; document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
-  $('calMsg').textContent = `Back-up gemaakt met ${C.days.size} dagen. Je vindt het bestand bij je downloads.`;
+  $('calMsg').textContent = `Back-up gemaakt met ${C.days.size} ${C.days.size === 1 ? 'fietsdag' : 'fietsdagen'} en ${routes.length} ${routes.length === 1 ? 'route' : 'routes'}. Je vindt het bestand bij je downloads.`;
 });
 $('calImportBtn').addEventListener('click', () => $('calImport').click());
 $('calImport').addEventListener('change', async () => {
   const f = $('calImport').files[0]; if (!f) return;
   try {
     const v = JSON.parse(await f.text());
-    if (!v || !Array.isArray(v.days)) throw new Error();
-    let n = 0; v.days.forEach(d => { if (/^\d{4}-\d\d-\d\d$/.test(d) && !C.days.has(d)) { C.days.add(d); n++; } });
+    if (!v || (!Array.isArray(v.days) && !Array.isArray(v.routes))) throw new Error();
+    // fietsdagen samenvoegen (ook oudere back-ups met alleen dagen)
+    let n = 0; (v.days || []).forEach(d => { if (/^\d{4}-\d\d-\d\d$/.test(d) && !C.days.has(d)) { C.days.add(d); n++; } });
     if (typeof v.km === 'number' && !C.km) { C.km = v.km; $('calKm').value = C.km; }
     saveCal(); renderCal();
-    $('calMsg').textContent = `Back-up teruggezet: ${n} ${n === 1 ? 'dag' : 'dagen'} toegevoegd, ${C.days.size} in totaal.`;
-  } catch (e) { $('calMsg').textContent = 'Dit bestand is geen geldige back-up van de woon-werkkalender.'; }
+    // routes samenvoegen: alleen geldige routes die nog niet bestaan
+    const ok = r => r && typeof r.id === 'string' && typeof r.name === 'string' && r.A && r.B && isFinite(r.A.lat) && isFinite(r.B.lat) && r.gj && Array.isArray(r.gj.c) && r.gj.c.length > 1 && Array.isArray(r.gj.m);
+    const list = loadRoutes(), have = new Set(list.map(r => r.id));
+    const add = (v.routes || []).filter(r => ok(r) && !have.has(r.id));
+    let rmsg = '';
+    if (add.length) {
+      const merged = [...list, ...add].sort((a, b) => String(b.saved).localeCompare(String(a.saved)));
+      if (storeRoutes(merged)) { renderSaved(); rmsg = ` en ${add.length} ${add.length === 1 ? 'route' : 'routes'}`; }
+      else rmsg = ', maar de routes passen niet meer in het geheugen. Wis eerst enkele bewaarde routes';
+    }
+    $('calMsg').textContent = !n && !add.length ? 'Deze back-up bevat niets nieuws: alles stond er al.' : `Back-up teruggezet: ${n} ${n === 1 ? 'fietsdag' : 'fietsdagen'}${rmsg} toegevoegd. Wat al aanwezig was, blijft behouden.`;
+  } catch (e) { $('calMsg').textContent = 'Dit bestand is geen geldige back-up van Groene Route.'; }
   $('calImport').value = '';
 });
 renderCal();

@@ -272,6 +272,7 @@ function setPoint(which, lat, lon, label, fromSearch) {
     markers[which].on('dragend', ev => { const p = ev.target.getLatLng(); setPoint(which, p.lat, p.lng); if (route) calc(); });
   }
   if (!label) reverse(which);
+  $('in' + which).blur();
   if (fromSearch) map.setView([lat, lon], Math.max(map.getZoom(), 14));
   active = which === 'A' ? 'B' : 'A';
   markActive();
@@ -305,7 +306,18 @@ mapEl.addEventListener('pointermove', e => { if (hold && e.pointerId === hold.id
 ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => mapEl.addEventListener(t, e => { pointers.delete(e.pointerId); if (hold && e.pointerId === hold.id) cancelHold(); }, true));
 map.on('zoomstart movestart', () => { if (hold) cancelHold(); });
 mapEl.addEventListener('contextmenu', e => e.preventDefault());
+// invoerveld verlaten zodra je ergens anders tikt (ook op de kaart, die zelf de focus niet wegneemt)
+let skipRestore = false;
+const restoreField = w => { if (S[w] && $('in' + w).value !== S[w].label) $('in' + w).value = S[w].label; };
+document.addEventListener('pointerdown', e => {
+  const f = document.activeElement;
+  if (f && /^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName) && !e.target.closest('input,textarea,select,label') && e.target !== f) f.blur();
+  // open zoekresultaten sluiten als je ernaast tikt; het veld toont dan weer het gekozen punt
+  ['A', 'B'].forEach(w => { if ($('res' + w).innerHTML && !e.target.closest('#res' + w + ',#in' + w)) { $('res' + w).innerHTML = ''; restoreField(w); } });
+}, true);
 ['A', 'B'].forEach(w => {
+  // niet gezocht? dan toont het veld weer het gekozen punt, zodat het adres niet per ongeluk verandert
+  $('in' + w).addEventListener('blur', () => { if (!skipRestore && !$('res' + w).innerHTML) restoreField(w); });
   $('in' + w).addEventListener('focus', () => { active = w; markActive(); });
   $('in' + w).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); search(w); } });
 });
@@ -317,6 +329,7 @@ async function search(w) {
   const q = $('in' + w).value.trim(); const box = $('res' + w);
   if (q.length < 3) return;
   box.innerHTML = '<p class="hint" style="margin-left:34px">Zoeken…</p>';
+  skipRestore = true; $('in' + w).blur(); skipRestore = false;
   try {
     await nomiWait();
     const b = map.getBounds();

@@ -131,8 +131,13 @@ button.ok{background:var(--brand);border-color:var(--brand);color:#fff}
 .navstat.on{background:#159447;color:#fff}
 @media(min-width:900px){.navbar{left:calc(400px + (100vw - 400px)/2)}}
 @media(max-width:899px){.navbar{top:auto;bottom:calc(76px + env(safe-area-inset-bottom))}}
-.fab{position:fixed;right:12px;bottom:calc(150px + env(safe-area-inset-bottom));z-index:1000;width:52px;height:52px;border-radius:50%;background:var(--bg);color:var(--brand);border:0;box-shadow:0 2px 10px rgba(0,0,0,.35);display:grid;place-items:center;padding:0}
-.fab[aria-pressed=true]{background:var(--brand);color:#fff}
+.fab{position:fixed;right:12px;bottom:calc(150px + env(safe-area-inset-bottom));z-index:1000;height:52px;padding:0 18px 0 14px;border-radius:26px;background:var(--brand);color:#fff;border:2px solid #fff;box-shadow:0 3px 12px rgba(0,0,0,.4);display:flex;align-items:center;gap:8px;font:700 17px Barlow,sans-serif}
+.fab[aria-pressed=true]{background:#159447}
+.fab[aria-pressed=true] svg{animation:fabpulse 1.6s ease-in-out infinite}
+@keyframes fabpulse{50%{transform:scale(.8)}}
+@media(prefers-reduced-motion:reduce){.fab[aria-pressed=true] svg{animation:none}}
+#follow{background:var(--brand);border-color:var(--brand);color:#fff;display:inline-flex;align-items:center;gap:8px;font-size:16px;padding:0 16px}
+#follow.on{background:#159447;border-color:#159447}
 @media(min-width:900px){.fab{bottom:40px}}
 .busy{position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:1000;background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:999px;font-weight:600;display:none}
 .busy.on{display:block}
@@ -236,14 +241,14 @@ button.ok{background:var(--brand);border-color:var(--brand);color:#fff}
         <p class="hint" style="margin-top:10px">De aangeduide dagen worden automatisch bewaard op dit toestel.</p>
       </section>
       <section class="sec">
-        <div class="row"><button id="follow">Volg mijn positie</button></div>
+        <div class="row"><button id="follow"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l7 19-7-4-7 4z" fill="currentColor"/></svg><span id="followTxt">Volg mijn positie</span></button></div>
         <p class="foot" style="margin-top:12px">Routes: <a href="https://brouter.de" target="_blank" rel="noopener">BRouter</a> op OpenStreetMap-data. Weer: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Adressen: Nominatim. Kaart: © OpenStreetMap-bijdragers, CyclOSM, OpenTopoMap, Waymarked Trails. Hoogtes zijn afgerond op 1 m en kunnen bij bruggen en korte hellingen afwijken.</p>
       </section>
     </div>
   </aside>
 </div>
 <div class="busy" id="busy" role="status" aria-live="polite"></div>
-<button class="fab" id="fab" aria-pressed="false" aria-label="Volg mijn positie" title="Volg mijn positie"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l7 19-7-4-7 4z" fill="currentColor"/></svg></button>
+<button class="fab" id="fab" aria-pressed="false" aria-label="Volg mijn positie" title="Volg mijn positie"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l7 19-7-4-7 4z" fill="currentColor"/></svg><span id="fabTxt">Volg mij</span></button>
 <div class="navbar" id="navbar" hidden><div class="navmain"><b id="navRest">–</b><span id="navEta"></span></div><div class="navstat" id="navStat" role="status" aria-live="assertive"></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
@@ -880,13 +885,13 @@ function stopFollow() {
   watchId = null; prog = null; offCount = 0; isOff = false;
   if (meMarker) { map.removeLayer(meMarker); meMarker = null; }
   try { if (wakeLock) wakeLock.release(); } catch (e) {} wakeLock = null;
-  $('navbar').hidden = true; $('follow').textContent = 'Volg mijn positie'; $('fab').setAttribute('aria-pressed', 'false');
+  $('navbar').hidden = true; $('followTxt').textContent = 'Volg mijn positie'; $('follow').classList.remove('on'); $('fab').setAttribute('aria-pressed', 'false'); $('fabTxt').textContent = 'Volg mij'; $('fab').setAttribute('aria-label', 'Volg mijn positie');
 }
 $('fab').addEventListener('click', () => $('follow').click());
 $('follow').addEventListener('click', () => {
   if (watchId !== null) { stopFollow(); return; }
   if (!navigator.geolocation) { showErr('Je toestel geeft geen locatie door.'); return; }
-  $('follow').textContent = 'Stop volgen'; $('fab').setAttribute('aria-pressed', 'true');
+  $('followTxt').textContent = 'Stop volgen'; $('follow').classList.add('on'); $('fab').setAttribute('aria-pressed', 'true'); $('fabTxt').textContent = 'Stop'; $('fab').setAttribute('aria-label', 'Stop met volgen');
   $('navbar').hidden = false; $('navRest').textContent = 'Locatie zoeken…'; $('navEta').textContent = ''; navStatus('', 'Het scherm blijft aan zolang je je positie volgt.');
   keepAwake();
   let first = true;

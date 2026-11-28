@@ -110,6 +110,19 @@ input[type=range]{width:100%;height:44px;accent-color:var(--brand)}
 .calkm{width:9em;height:44px;font:16px Barlow,sans-serif;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
 .foot{font-size:13px;color:var(--muted)}
 .foot a{color:inherit}
+.navbar{position:fixed;left:50%;top:max(10px,env(safe-area-inset-top));transform:translateX(-50%);z-index:1002;width:min(92vw,420px);background:var(--bg);color:var(--ink);border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.3);overflow:hidden}
+.navbar[hidden]{display:none}
+.navmain{display:flex;align-items:baseline;gap:10px;padding:8px 14px}
+.navmain b{font:700 26px/1.1 "Barlow Condensed",sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
+.navmain span{font-size:15px;color:var(--muted);white-space:nowrap}
+.navstat{padding:6px 14px;font-weight:600;font-size:15px;background:var(--soft)}
+.navstat.off{background:var(--red);color:#fff;font-size:17px}
+.navstat.on{background:#159447;color:#fff}
+@media(min-width:900px){.navbar{left:calc(400px + (100vw - 400px)/2)}}
+@media(max-width:899px){.navbar{top:auto;bottom:calc(76px + env(safe-area-inset-bottom))}}
+.fab{position:fixed;right:12px;bottom:calc(150px + env(safe-area-inset-bottom));z-index:1000;width:52px;height:52px;border-radius:50%;background:var(--bg);color:var(--brand);border:0;box-shadow:0 2px 10px rgba(0,0,0,.35);display:grid;place-items:center;padding:0}
+.fab[aria-pressed=true]{background:var(--brand);color:#fff}
+@media(min-width:900px){.fab{bottom:40px}}
 .busy{position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:1000;background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:999px;font-weight:600;display:none}
 .busy.on{display:block}
 /* kaartmarkers */
@@ -199,6 +212,8 @@ input[type=range]{width:100%;height:44px;accent-color:var(--brand)}
   </aside>
 </div>
 <div class="busy" id="busy" role="status" aria-live="polite"></div>
+<button class="fab" id="fab" aria-pressed="false" aria-label="Volg mijn positie" title="Volg mijn positie"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l7 19-7-4-7 4z" fill="currentColor"/></svg></button>
+<div class="navbar" id="navbar" hidden><div class="navmain"><b id="navRest">–</b><span id="navEta"></span></div><div class="navstat" id="navStat" role="status" aria-live="assertive"></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 {
@@ -375,7 +390,7 @@ async function calc() {
   busy('Route berekenen…');
   try {
     const gj = await fetchRoute();
-    route = parseRoute(gj);
+    route = parseRoute(gj); prog = null; offCount = 0; isOff = false;
     drawRoute(); analyseSlopes(); renderStats(); fitRoute();
     $('resSec').hidden = false;
     $('altN').textContent = altIdx ? `(${altIdx + 1}/4)` : '';
@@ -674,19 +689,72 @@ $('gpx').addEventListener('click', () => {
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
 });
 
-/* ---------- positie volgen ---------- */
-let watchId = null, meMarker = null;
+/* ---------- positie volgen: afwijking, scherm aan, resterende afstand ---------- */
+let watchId = null, meMarker = null, wakeLock = null, prog = null, offCount = 0, isOff = false, onTimer = null;
+const OFF_M = 40, BACK_M = 25;
+async function keepAwake() {
+  try { if ('wakeLock' in navigator && document.visibilityState === 'visible' && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch (e) { wakeLock = null; }
+}
+document.addEventListener('visibilitychange', () => { if (watchId !== null && document.visibilityState === 'visible') keepAwake(); });
+function nearestOnRoute(lat, lon, fromI, toI) {
+  const R = route, kx = Math.cos(lat * Math.PI / 180) * 111320, ky = 110540;
+  let best = {dist: Infinity, along: 0, i: 0};
+  for (let i = Math.max(0, fromI); i < Math.min(R.lat.length - 1, toI); i++) {
+    const ax = (R.lon[i] - lon) * kx, ay = (R.lat[i] - lat) * ky, bx = (R.lon[i + 1] - lon) * kx, by = (R.lat[i + 1] - lat) * ky;
+    const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+    const t = L2 ? Math.min(1, Math.max(0, -(ax * dx + ay * dy) / L2)) : 0;
+    const px = ax + t * dx, py = ay + t * dy, dd = Math.hypot(px, py);
+    if (dd < best.dist) best = {dist: dd, along: R.d[i] + t * (R.d[i + 1] - R.d[i]), i};
+  }
+  return best;
+}
+function navStatus(cls, txt) { const el = $('navStat'); el.className = 'navstat' + (cls ? ' ' + cls : ''); el.textContent = txt; }
+function buzz(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
+function updateNav(lat, lon, acc) {
+  if (!route) { $('navRest').textContent = 'Geen route'; $('navEta').textContent = 'bereken eerst een route'; navStatus('', 'Je positie wordt gevolgd.'); return; }
+  let n = null;
+  if (prog !== null) n = nearestOnRoute(lat, lon, idxAt(Math.max(0, prog - 300)), idxAt(Math.min(route.total, prog + 5000)) + 2);
+  if (!n || n.dist > 150) n = nearestOnRoute(lat, lon, 0, route.lat.length);
+  if (n.dist <= OFF_M * 2) prog = n.along;
+  const rest = Math.max(0, route.total - (prog ?? 0)), eta = new Date(Date.now() + rest / (S.speed / 3.6) * 1000);
+  $('navRest').textContent = rest < 1000 ? `nog ${nf0.format(Math.round(rest / 10) * 10)} m` : `nog ${nf1.format(rest / 1000)} km`;
+  $('navEta').textContent = `aankomst ±${pad2(eta.getHours())}:${pad2(eta.getMinutes())}`;
+  const reliable = !(acc > 50);
+  if (n.dist > OFF_M && reliable) {
+    offCount++;
+    if (offCount >= 2 && !isOff) { isOff = true; clearTimeout(onTimer); buzz([300, 150, 300]); }
+    if (isOff) navStatus('off', `Je bent van de route af (${nf0.format(n.dist)} m)`);
+  } else if (n.dist <= BACK_M) {
+    offCount = 0;
+    if (isOff) { isOff = false; buzz(120); navStatus('on', 'Terug op de route'); clearTimeout(onTimer); onTimer = setTimeout(() => { if (!isOff) navStatus('', 'Op de route'); }, 4000); }
+    else if (!onTimer || $('navStat').className === 'navstat') navStatus('', 'Op de route');
+  } else if (!isOff) { offCount = 0; navStatus('', reliable ? 'Op de route' : 'GPS-signaal is onnauwkeurig'); }
+}
+function stopFollow() {
+  if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+  watchId = null; prog = null; offCount = 0; isOff = false;
+  if (meMarker) { map.removeLayer(meMarker); meMarker = null; }
+  try { if (wakeLock) wakeLock.release(); } catch (e) {} wakeLock = null;
+  $('navbar').hidden = true; $('follow').textContent = 'Volg mijn positie'; $('fab').setAttribute('aria-pressed', 'false');
+}
+$('fab').addEventListener('click', () => $('follow').click());
 $('follow').addEventListener('click', () => {
-  if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; if (meMarker) { map.removeLayer(meMarker); meMarker = null; } $('follow').textContent = 'Volg mijn positie'; return; }
+  if (watchId !== null) { stopFollow(); return; }
   if (!navigator.geolocation) { showErr('Je toestel geeft geen locatie door.'); return; }
-  $('follow').textContent = 'Stop volgen';
+  $('follow').textContent = 'Stop volgen'; $('fab').setAttribute('aria-pressed', 'true');
+  $('navbar').hidden = false; $('navRest').textContent = 'Locatie zoeken…'; $('navEta').textContent = ''; navStatus('', 'Het scherm blijft aan zolang je je positie volgt.');
+  keepAwake();
   let first = true;
   watchId = navigator.geolocation.watchPosition(p => {
     const ll = [p.coords.latitude, p.coords.longitude];
-    if (!meMarker) meMarker = L.marker(ll, {icon: L.divIcon({className: '', html: '<div class="me"></div>', iconSize: [18, 18], iconAnchor: [9, 9]}), interactive: false}).addTo(map);
+    if (!meMarker) meMarker = L.marker(ll, {icon: L.divIcon({className: '', html: '<div class="me"></div>', iconSize: [18, 18], iconAnchor: [9, 9]}), interactive: false, zIndexOffset: 1000}).addTo(map);
     else meMarker.setLatLng(ll);
-    if (first) { map.setView(ll, Math.max(map.getZoom(), 15)); first = false; if (innerWidth < 900) closePanel(); } else if (!map.getBounds().pad(-0.2).contains(ll)) map.panTo(ll);
-  }, () => { showErr('Locatie niet beschikbaar.'); $('follow').click(); }, {enableHighAccuracy: true, maximumAge: 5000});
+    if (first) { map.setView(ll, Math.max(map.getZoom(), 16)); first = false; if (innerWidth < 900) closePanel(); } else if (!map.getBounds().pad(-0.2).contains(ll)) map.panTo(ll);
+    updateNav(ll[0], ll[1], p.coords.accuracy);
+  }, err => {
+    if (err && err.code === 1) { showErr('Geen toestemming voor je locatie. Sta locatie toe voor deze app in de instellingen van je gsm of browser.'); stopFollow(); }
+    else navStatus('', 'GPS-signaal zoeken…'); // tijdelijk geen signaal (tunnel, binnen): blijven proberen
+  }, {enableHighAccuracy: true, maximumAge: 3000, timeout: 30000});
 });
 
 /* ---------- woon-werkkalender ---------- */

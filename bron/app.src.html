@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b5e34">
+<meta name="theme-color" content="#1d4f91">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Groene Route">
 <title>Groene Route</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b5e34'/%3E%3Ccircle cx='32' cy='32' r='17' fill='none' stroke='%23fff' stroke-width='5'/%3E%3Ctext x='32' y='39' font-family='Arial' font-weight='700' font-size='19' text-anchor='middle' fill='%23fff'%3E12%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231d4f91'/%3E%3Ccircle cx='32' cy='32' r='17' fill='none' stroke='%23fff' stroke-width='5'/%3E%3Ctext x='32' y='39' font-family='Arial' font-weight='700' font-size='19' text-anchor='middle' fill='%23fff'%3E12%3C/text%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
@@ -16,12 +16,12 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /* VOICE: rustig, praktisch fietsgereedschap, zoals een goede knooppuntenkaart
-   IDEA: het knooppuntbordje - groen vlak, witte cirkel, duidelijke cijfers
+   IDEA: het knooppuntbordje - blauw vlak, witte cirkel, duidelijke cijfers
    PICTURE: de kaart zelf, met de route gekleurd naar wegtype of helling
-   COLOUR and TYPE: bosgroen, wit, signaalrood voor te steile stukken; Barlow Condensed + Barlow
+   COLOUR and TYPE: diepblauw, wit, signaalrood (groen alleen voor wegtypes op de route) voor te steile stukken; Barlow Condensed + Barlow
    LAYOUT: kaart over het hele scherm, paneel onderaan (gsm) of links (groot scherm) */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111816);--ink:light-dark(#15201b,#e5ede9);--muted:light-dark(#5a6a62,#9fb1a8);
---line:light-dark(#d9e3de,#2b3a33);--soft:light-dark(#eef4f0,#1a2420);--green:#0b5e34;--green2:light-dark(#2f9a5a,#58c184);--light:light-dark(#9fd3ae,#5f9e75);
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1521);--ink:light-dark(#152033,#e6ebf2);--muted:light-dark(#5a6678,#a0acbd);
+--line:light-dark(#d8dfe9,#2a3546);--soft:light-dark(#eef2f8,#1a2232);--brand:#1d4f91;--brand2:light-dark(#3a72c4,#7fa8e6);--green:#0b5e34;--green2:light-dark(#2f9a5a,#58c184);--light:light-dark(#9fd3ae,#5f9e75);
 --orange:#e8890c;--red:#cf2a1f;--blue:#2457d6;--warnbg:light-dark(#fdeceb,#3a1c19);--warn:light-dark(#a3221a,#ff9d93)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -32,7 +32,7 @@ h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;margin:0;line-height:1
 @media(min-width:900px){#toggle{display:none}}
 #map{grid-column:2;height:100%;background:#dfe7e2}
 #panel{grid-column:1;grid-row:1;display:flex;flex-direction:column;background:var(--bg);border-right:1px solid var(--line);overflow:hidden;z-index:500}
-.head{background:var(--green);color:#fff;padding:12px 16px calc(12px) 16px;padding-top:max(12px,env(safe-area-inset-top));display:flex;align-items:center;gap:12px}
+.head{background:var(--brand);color:#fff;padding:12px 16px calc(12px) 16px;padding-top:max(12px,env(safe-area-inset-top));display:flex;align-items:center;gap:12px}
 .kp{flex:none;width:40px;height:40px;border-radius:50%;border:3px solid #fff;display:grid;place-items:center;font:700 17px "Barlow Condensed",sans-serif}
 .head h1{font-size:26px;flex:1}
 .handle{display:none}
@@ -43,13 +43,13 @@ h2{font-size:21px;margin:4px 0 10px}
 label.l{display:block;font-weight:600;font-size:15px;margin:10px 0 4px}
 .pt{display:flex;gap:6px;align-items:center;margin-bottom:8px}
 .dot{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:#fff;font:700 14px "Barlow Condensed",sans-serif}
-.dot.a{background:var(--green)}.dot.b{background:var(--red)}
+.dot.a{background:var(--brand)}.dot.b{background:var(--red)}
 .pt input{flex:1;height:44px;font:16px Barlow,sans-serif;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
-.pt input.active{border-color:var(--green2);box-shadow:0 0 0 2px color-mix(in srgb,var(--green2) 35%,transparent)}
+.pt input.active{border-color:var(--brand2);box-shadow:0 0 0 2px color-mix(in srgb,var(--brand2) 35%,transparent)}
 button{font:600 15px Barlow,sans-serif;min-height:44px;min-width:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;padding:0 12px}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 button.icon{padding:0;display:grid;place-items:center}
-button.primary{background:var(--green);border-color:var(--green);color:#fff;width:100%;font-size:17px;margin-top:14px}
+button.primary{background:var(--brand);border-color:var(--brand);color:#fff;width:100%;font-size:17px;margin-top:14px}
 button.primary:disabled{opacity:.5;cursor:default}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .hint{font-size:14px;color:var(--muted);margin:4px 0 0}
@@ -59,7 +59,7 @@ button.primary:disabled{opacity:.5;cursor:default}
 .results li:last-child button{border-bottom:0}
 .slider{display:grid;grid-template-columns:minmax(0,1fr) 4.4em;gap:10px;align-items:center}
 .slider output{font:700 20px "Barlow Condensed",sans-serif;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
-input[type=range]{width:100%;height:44px;accent-color:var(--green)}
+input[type=range]{width:100%;height:44px;accent-color:var(--brand)}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .two input{width:100%;height:44px;font:16px Barlow,sans-serif;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
 .msg{padding:10px 12px;border-radius:8px;background:var(--warnbg);color:var(--warn);font-size:15px;margin-top:10px}
@@ -218,7 +218,7 @@ function setPoint(which, lat, lon, label, fromSearch) {
   $('in' + which).value = S[which].label;
   if (markers[which]) markers[which].setLatLng([lat, lon]);
   else {
-    markers[which] = L.marker([lat, lon], {draggable: true, icon: pinIcon(which, which === 'A' ? '#0b5e34' : '#cf2a1f'), keyboard: true, title: which === 'A' ? 'Vertrek' : 'Bestemming'}).addTo(map);
+    markers[which] = L.marker([lat, lon], {draggable: true, icon: pinIcon(which, which === 'A' ? '#1d4f91' : '#cf2a1f'), keyboard: true, title: which === 'A' ? 'Vertrek' : 'Bestemming'}).addTo(map);
     markers[which].on('dragend', ev => { const p = ev.target.getLatLng(); setPoint(which, p.lat, p.lng); if (route) calc(); });
   }
   if (!label) reverse(which);

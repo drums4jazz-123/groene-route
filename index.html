@@ -216,7 +216,8 @@ button.ok{background:var(--brand);border-color:var(--brand);color:#fff}
         <div id="savedList" style="margin-top:10px"></div>
       </section>
       <section class="sec" id="resSec" hidden>
-        <div class="row" style="justify-content:space-between"><h2 style="margin:0">Route</h2><div class="row"><button id="alt" title="Toon een alternatieve route">Alternatief <span id="altN"></span></button><button id="gpx">GPX</button></div></div>
+        <div class="row" style="justify-content:space-between"><h2 style="margin:0">Route</h2><div class="row"><button id="alt" title="Toon een alternatieve route">Alternatief <span id="altN"></span></button><button id="gpx">GPX</button><button id="pdfBtn">PDF</button></div></div>
+        <div id="pdfBox" hidden><div class="msg info" id="pdfMsg" role="status" aria-live="polite"></div><div class="row" id="pdfActs" hidden style="margin-top:8px"><button class="ok" id="pdfShare">PDF delen</button><button id="pdfSave">Downloaden</button></div></div>
         <div class="figs" style="margin-top:10px" id="figs"></div>
         <div class="bars" id="bars"></div>
         <div class="chips" role="group" aria-label="Kleur van de route"><button id="cmType" aria-pressed="true">Kleur: wegtype</button><button id="cmSlope" aria-pressed="false">Kleur: helling</button></div>
@@ -782,7 +783,7 @@ function wxIcon(code, day, size) {
 let wxToken = 0;
 async function loadWeather() {
   if (!route) return;
-  const token = ++wxToken, R = route;
+  const token = ++wxToken, R = route; lastWx = null;
   wxLayer.clearLayers(); $('wxSec').hidden = false; $('wxBody').innerHTML = '<p class="hint">Weersvoorspelling ophalen…</p>';
   const dep = $('dep').value ? new Date($('dep').value) : new Date(), v = S.speed / 3.6;
   const N = Math.min(24, Math.max(2, Math.round(R.total / 5000) + 1)), pts = [];
@@ -810,7 +811,9 @@ async function loadWeather() {
 }
 const localTime = (d, off) => { const x = new Date(+d + off * 1000); return String(x.getUTCHours()).padStart(2, '0') + ':' + String(x.getUTCMinutes()).padStart(2, '0'); };
 const windTag = r => r.head > 5 ? '<span class="tag h">tegen</span>' : r.head < -5 ? '<span class="tag t">mee</span>' : '<span class="tag c">zij</span>';
+let lastWx = null;
 function renderWeather(rows) {
+  lastWx = {rows, at: new Date()};
   wxLayer.clearLayers();
   rows.forEach(r => {
     const col = r.head > 5 ? '#cf2a1f' : r.head < -5 ? '#159447' : '#55636b';
@@ -837,6 +840,238 @@ $('gpx').addEventListener('click', () => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([gpx], {type: 'application/gpx+xml'}));
   a.download = name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_').slice(0, 60) + '.gpx'; document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+});
+
+/* ---------- PDF met deelkaarten ---------- */
+let pdfFile = null, pdfBusy = false;
+const loadScript = src => new Promise((ok, ko) => { const el = document.createElement('script'); el.src = src; el.onload = ok; el.onerror = () => ko(new Error('script')); document.head.appendChild(el); });
+async function getJsPDF() { if (!window.jspdf) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'); return window.jspdf.jsPDF; }
+const MX = (lon, z) => (lon + 180) / 360 * 256 * 2 ** z;
+const MY = (lat, z) => { const s = Math.sin(lat * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 256 * 2 ** z; };
+const TILE_TPL = {
+  'Fietskaart (CyclOSM)': ['https://a.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', 'CyclOSM'],
+  'Standaard (OSM)': ['https://tile.openstreetmap.org/{z}/{x}/{y}.png', ''],
+  'Reliëf (OpenTopoMap)': ['https://a.tile.opentopomap.org/{z}/{x}/{y}.png', 'OpenTopoMap']
+};
+const OSM_TPL = TILE_TPL['Standaard (OSM)'][0], WMT_TPL = 'https://tile.waymarkedtrails.org/cycling/{z}/{x}/{y}.png';
+const tileUrl = (t, z, x, y) => t.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+// tegels laden met CORS; mislukt dat, dan null (canvas blijft exporteerbaar)
+function fetchTile(url, cache) {
+  if (!cache.has(url)) cache.set(url, new Promise(res => {
+    const im = new Image(); im.crossOrigin = 'anonymous';
+    const t = setTimeout(() => { im.src = ''; res(null); }, 15000);
+    im.onload = () => { clearTimeout(t); res(im); }; im.onerror = () => { clearTimeout(t); res(null); };
+    im.src = url;
+  }));
+  return cache.get(url);
+}
+// pdfTxt: alleen tekens die de standaardletter van de PDF kent
+const pdfTxt = t => String(t).replace(/→/g, '-').replace(/[^\x00-\xFF–—‘’“”•…€]/g, '');
+async function drawMapCanvas(W, H, z, cx, cy, ctxInfo, opt) {
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d'); g.fillStyle = '#eef1f4'; g.fillRect(0, 0, W, H);
+  // sc: vergroting van de tegels (overzichtskaart vult zo beter het kader); deelkaarten sc = 1
+  const sc = opt.sc || 1, T = 256 * sc, x0 = cx * sc - W / 2, y0 = cy * sc - H / 2, n = 2 ** z, jobs = [];
+  for (let tx = Math.floor(x0 / T); tx <= Math.floor((x0 + W) / T); tx++)
+    for (let ty = Math.floor(y0 / T); ty <= Math.floor((y0 + H) / T); ty++) {
+      if (ty < 0 || ty >= n) continue;
+      const wx = ((tx % n) + n) % n;
+      jobs.push(async () => {
+        let im = await fetchTile(tileUrl(ctxInfo.tpl, z, wx, ty), ctxInfo.cache);
+        if (im) ctxInfo.main++;
+        else if (ctxInfo.tpl !== OSM_TPL) { im = await fetchTile(tileUrl(OSM_TPL, z, wx, ty), ctxInfo.cache); if (im) ctxInfo.osm++; }
+        if (!im) ctxInfo.fail++;
+        const ov = opt.overlay ? await fetchTile(tileUrl(WMT_TPL, z, wx, ty), ctxInfo.cache) : null;
+        if (ov) ctxInfo.wmt++;
+        return {im, ov, dx: tx * T - x0, dy: ty * T - y0};
+      });
+    }
+  // hoogstens 6 tegels tegelijk ophalen
+  const results = []; let k = 0;
+  await Promise.all(Array.from({length: 6}, async () => { while (k < jobs.length) { const j = jobs[k++]; results.push(await j()); } }));
+  const ts = T + (sc > 1 ? .6 : 0);
+  results.forEach(r => { if (r.im) g.drawImage(r.im, r.dx, r.dy, ts, ts); });
+  g.globalAlpha = .75; results.forEach(r => { if (r.ov) g.drawImage(r.ov, r.dx, r.dy, ts, ts); }); g.globalAlpha = 1;
+  // route
+  const R = route, px = i => [MX(R.lon[i], z) * sc - x0, MY(R.lat[i], z) * sc - y0];
+  const line = (i0, i1, col, w, a) => { g.globalAlpha = a; g.strokeStyle = col; g.lineWidth = w; g.lineJoin = g.lineCap = 'round'; g.beginPath(); for (let i = i0; i <= i1; i++) { const [x, y] = px(i); i === i0 ? g.moveTo(x, y) : g.lineTo(x, y); } g.stroke(); g.globalAlpha = 1; };
+  const last = R.lat.length - 1, i0 = opt.i0 ?? 0, i1 = opt.i1 ?? last;
+  if (opt.i0 != null) { line(0, last, '#fff', 8, .6); line(0, last, '#1d4f91', 4, .35); }
+  line(i0, i1, '#fff', 10, .9); line(i0, i1, '#1d4f91', 6, .9);
+  // te steile stukken in rood erover
+  (R.viol || []).forEach(v => { const a = idxAt(v.from * STEP), b = idxAt(v.to * STEP) + 1; line(a, Math.min(b, last), '#cf2a1f', 6, .95); });
+  const dot = (x, y, r, fill, txt, fs) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = fill; g.fill(); g.lineWidth = 2.5; g.strokeStyle = '#fff'; g.stroke(); if (txt) { g.fillStyle = fill === '#fff' ? '#1d4f91' : '#fff'; g.font = `bold ${fs}px Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, x, y + .5); } };
+  // kilometerpaaltjes
+  if (opt.kmStep) for (let km = opt.kmStep; km * 1000 < R.total; km += opt.kmStep) {
+    const [x, y] = px(idxAt(km * 1000)); if (x < -10 || y < -10 || x > W + 10 || y > H + 10) continue;
+    g.beginPath(); g.arc(x, y, 11, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 2.5; g.strokeStyle = '#1d4f91'; g.stroke();
+    g.fillStyle = '#1d4f91'; g.font = `bold ${km >= 100 ? 10 : 12}px Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(km), x, y + .5);
+  }
+  (R.viol || []).forEach(v => { const [x, y] = px(idxAt((v.from + v.to) / 2 * STEP)); dot(x, y, 10, '#cf2a1f', '!', 14); });
+  const [ax, ay] = px(0), [bx, by] = px(last);
+  dot(ax, ay, 14, '#1d4f91', 'A', 15); dot(bx, by, 14, '#cf2a1f', 'B', 15);
+  // vakken van de deelkaarten op het overzicht
+  (opt.frames || []).forEach((f, k) => {
+    const fx = f.x * sc - x0, fy = f.y * sc - y0;
+    g.strokeStyle = '#111'; g.lineWidth = 2; g.setLineDash([8, 5]); g.strokeRect(fx, fy, f.w * sc, f.h * sc); g.setLineDash([]);
+    g.fillStyle = '#111'; g.fillRect(fx, fy, 26, 22); g.fillStyle = '#fff'; g.font = 'bold 14px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(k + 1), fx + 13, fy + 11.5);
+  });
+  // schaalbalk
+  const mpp = 156543.03 * Math.cos(MYinvLat(cy, z) * Math.PI / 180) / 2 ** z / sc;
+  let bar = [100, 200, 500, 1000, 2000, 5000, 10000, 20000].find(m => m / mpp > W * .18) || 20000; const bpx = bar / mpp;
+  g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(8, H - 34, bpx + 24, 26);
+  g.fillStyle = '#111'; g.fillRect(20, H - 18, bpx, 4); g.fillRect(20, H - 24, 2, 10); g.fillRect(20 + bpx - 2, H - 24, 2, 10);
+  g.font = 'bold 12px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillText(bar >= 1000 ? `${bar / 1000} km` : `${bar} m`, 20 + bpx / 2, H - 22);
+  return cv;
+}
+const MYinvLat = (y, z) => { const n = Math.PI - 2 * Math.PI * y / (256 * 2 ** z); return 180 / Math.PI * Math.atan(Math.sinh(n)); };
+// route verdelen in deelkaarten; per deelkaart staand of liggend A4, wat het meeste route bevat
+function reach(s, z, W, H, pad) {
+  const R = route; let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, e = s;
+  for (let i = s; i < R.lat.length; i++) {
+    const x = MX(R.lon[i], z), y = MY(R.lat[i], z);
+    const nx0 = Math.min(minX, x), nx1 = Math.max(maxX, x), ny0 = Math.min(minY, y), ny1 = Math.max(maxY, y);
+    if (i > s + 1 && (nx1 - nx0 > W - 2 * pad || ny1 - ny0 > H - 2 * pad)) break;
+    minX = nx0; maxX = nx1; minY = ny0; maxY = ny1; e = i;
+  }
+  return {e, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2};
+}
+function splitPages(z, fmts, pad) {
+  const R = route, pages = []; let s = 0;
+  while (s < R.lat.length - 1) {
+    let best = null;
+    fmts.forEach(f => { const r = reach(s, z, f.W, f.H, pad); if (!best || R.d[r.e] > R.d[best.e] + 50) best = {...r, f}; });
+    pages.push({i0: s, i1: best.e, cx: best.cx, cy: best.cy, f: best.f});
+    s = best.e;
+  }
+  return pages;
+}
+function profileCanvas(W, H) {
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
+  const P = route.prof, padL = 46, padB = 26, padT = 8, w = W - padL - 8, h = H - padB - padT;
+  const lo = Math.floor(route.minE / 10) * 10, hi = Math.max(lo + 20, Math.ceil(route.maxE / 10) * 10);
+  const X = s => padL + s / route.total * w, Y = e => padT + h - (e - lo) / (hi - lo) * h;
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < P.x.length - 1; i++) { g.fillStyle = slopeCol(P.g[i]); g.beginPath(); g.moveTo(X(P.x[i]), padT + h); g.lineTo(X(P.x[i]), Y(P.e[i])); g.lineTo(X(P.x[i + 1]) + .6, Y(P.e[i + 1])); g.lineTo(X(P.x[i + 1]) + .6, padT + h); g.fill(); }
+  g.strokeStyle = '#15201b'; g.lineWidth = 1.6; g.beginPath(); P.x.forEach((s, i) => i ? g.lineTo(X(s), Y(P.e[i])) : g.moveTo(X(s), Y(P.e[i]))); g.stroke();
+  g.fillStyle = '#444'; g.font = '15px Arial, sans-serif'; g.textAlign = 'right'; g.textBaseline = 'middle';
+  [lo, hi].forEach(e => { g.fillText(`${e} m`, padL - 6, Y(e)); g.strokeStyle = '#ccc'; g.lineWidth = 1; g.beginPath(); g.moveTo(padL, Y(e)); g.lineTo(W - 8, Y(e)); g.stroke(); });
+  const km = route.total / 1000, tick = km > 150 ? 25 : km > 60 ? 10 : km > 25 ? 5 : km > 10 ? 2 : 1;
+  g.textAlign = 'center'; g.textBaseline = 'top'; for (let k = 0; k <= km; k += tick) g.fillText(`${k}`, X(k * 1000), padT + h + 6);
+  g.textAlign = 'right'; g.fillText('km', W - 8, padT + h + 6);
+  return cv;
+}
+async function buildPdf(progress) {
+  const jsPDF = await getJsPDF();
+  const R = route, doc = new jsPDF({unit: 'mm', format: 'a4', compress: true});
+  const K = 4.7;                               // tegelpixels per mm (ongeveer 120 dpi)
+  const baseName = Object.keys(TILE_TPL).find(n => map.hasLayer(layers[n])) || 'Fietskaart (CyclOSM)';
+  const info = {tpl: TILE_TPL[baseName][0], cache: new Map(), main: 0, osm: 0, fail: 0, wmt: 0};
+  const name = pdfTxt(R.name || `${S.A.label} - ${S.B.label}`), sh = routeShares(R), now = new Date();
+  // staand: kaart 190 x 252 mm, liggend: 277 x 176 mm
+  const FMT = [{o: 'portrait', pw: 210, ph: 297, mw: 190, mh: 252}, {o: 'landscape', pw: 297, ph: 210, mw: 277, mh: 176}].map(f => ({...f, W: Math.round(f.mw * K), H: Math.round(f.mh * K)}));
+  let z = 14, pages = splitPages(z, FMT, 40);
+  while (pages.length > 25 && z > 11) { z--; pages = splitPages(z, FMT, 40); }
+  const kmStep = z >= 14 ? 1 : z === 13 ? 2 : 5;
+  const pw = () => doc.internal.pageSize.getWidth(), ph = () => doc.internal.pageSize.getHeight();
+  const head = (title, sub) => { doc.setFillColor(29, 79, 145); doc.rect(0, 0, pw(), 18, 'F'); doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.text(pdfTxt(title), 10, 11.5); doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.text(pdfTxt(sub), pw() - 10, 11.5, {align: 'right'}); doc.setTextColor(20); };
+  const foot = (pg, total) => { doc.setFontSize(7.5); doc.setTextColor(110); doc.text(pdfTxt(`Kaart © OpenStreetMap-bijdragers (ODbL)${TILE_TPL[baseName][1] ? ' · ' + TILE_TPL[baseName][1] : ''} · Waymarked Trails · Groene Route · gemaakt ${fmtDate(now.toISOString())} ${pad2(now.getHours())}:${pad2(now.getMinutes())}`), 10, ph() - 5); doc.text(`${pg} / ${total}`, pw() - 10, ph() - 5, {align: 'right'}); doc.setTextColor(20); };
+  const total = pages.length + 2;
+  // pagina 1: overzicht
+  progress('Overzichtskaart maken…');
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, oz = 14;
+  const ow = Math.round(190 * K), oh = Math.round(170 * K);
+  for (; oz >= 5; oz--) { minX = Math.min(...R.lon.map(l => MX(l, oz))); maxX = Math.max(...R.lon.map(l => MX(l, oz))); minY = Math.min(...R.lat.map(l => MY(l, oz))); maxY = Math.max(...R.lat.map(l => MY(l, oz))); if (maxX - minX < ow - 60 && maxY - minY < oh - 60) break; }
+  const f = 2 ** (oz - z);
+  const frames = pages.map(p => ({x: p.cx * f - p.f.W * f / 2, y: p.cy * f - p.f.H * f / 2, w: p.f.W * f, h: p.f.H * f}));
+  const osc = Math.max(1, Math.min(1.95, (ow - 60) / Math.max(1, maxX - minX), (oh - 60) / Math.max(1, maxY - minY)));
+  const ov = await drawMapCanvas(ow, oh, oz, (minX + maxX) / 2, (minY + maxY) / 2, info, {frames: pages.length > 1 ? frames : [], kmStep: 0, sc: osc});
+  head('Groene Route', name);
+  doc.setFontSize(10.5);
+  const used = R.used || {rustig: S.rustig, knoop: S.knoop, up: S.up, down: S.down};
+  const lines = [
+    `${nf1.format(R.total / 1000)} km  ·  ${hm(R.total / (S.speed / 3.6))} aan ${S.speed} km/u  ·  ${nf0.format(R.ascend)} m stijgen, ${nf0.format(R.descend)} m dalen`,
+    `${sh.rust} % rustig (fietspad of autoluw)  ·  ${sh.kp} % via knooppunten  ·  ${R.viol.length} ${R.viol.length === 1 ? 'stuk' : 'stukken'} boven je hellingsgrens`,
+    `Voorkeuren: ${prefTxt(used)}`,
+    `Van: ${S.A.label}    Naar: ${S.B.label}`
+  ];
+  lines.forEach((l, i) => doc.text(pdfTxt(l), 10, 26 + i * 5.5));
+  doc.addImage(ov.toDataURL('image/jpeg', .85), 'JPEG', 10, 50, 190, 170);
+  doc.setFontSize(9); doc.setTextColor(60);
+  doc.text(pdfTxt(pages.length > 1 ? `De genummerde kaders zijn de deelkaarten op de volgende pagina's (${pages.length} deelkaarten, noorden boven).` : 'De route past op één deelkaart (noorden boven).'), 10, 226);
+  doc.text(pdfTxt('Blauwe lijn: route · rode stukken en ! : boven je hellingsgrens · A: vertrek · B: bestemming · cijfers in cirkels: kilometers.'), 10, 231);
+  doc.setTextColor(20); foot(1, total);
+  // pagina 2: hoogteprofiel, steile stukken, weer
+  doc.addPage('a4', 'portrait'); head('Hoogteprofiel en weer', name);
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text('Hoogteprofiel', 10, 28); doc.setFont('helvetica', 'normal');
+  doc.addImage(profileCanvas(1100, 330).toDataURL('image/jpeg', .9), 'JPEG', 10, 31, 190, 57);
+  let y = 96;
+  if (R.viol.length) {
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text(pdfTxt(`Boven je grens (${limTxt(S.up)} stijgen, ${limTxt(S.down)} dalen)`), 10, y); doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); y += 5.5;
+    R.viol.slice(0, 12).forEach(v => { doc.text(pdfTxt(`km ${nf1.format(v.km)}: ${v.type === 'up' ? 'helling' : 'afdaling'} tot ${nf1.format(Math.abs(v.max))} % over ${nf0.format(v.len)} m`), 12, y); y += 4.6; });
+    if (R.viol.length > 12) { doc.text(pdfTxt(`… en nog ${R.viol.length - 12} andere`), 12, y); y += 4.6; }
+    y += 4;
+  }
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text('Weer onderweg', 10, y); doc.setFont('helvetica', 'normal'); y += 6;
+  if (lastWx && lastWx.rows.length) {
+    const dep = new Date(+lastWx.rows[0].eta);
+    doc.setFontSize(9); doc.setTextColor(70);
+    doc.text(pdfTxt(`Vertrek ${fmtDate(dep.toISOString())} om ${localTime(lastWx.rows[0].eta, lastWx.rows[0].off)}, ${S.speed} km/u. Voorspelling van Open-Meteo, opgehaald ${pad2(lastWx.at.getHours())}:${pad2(lastWx.at.getMinutes())}.`), 10, y); doc.setTextColor(20); y += 6;
+    const cols = [10, 24, 40, 88, 104, 120, 176];
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5);
+    ['km', 'uur', 'weer', '°C', 'mm', 'wind', ''].forEach((t, i) => doc.text(t, cols[i], y)); doc.setFont('helvetica', 'normal');
+    doc.setDrawColor(200); doc.line(10, y + 1.5, 200, y + 1.5); y += 6;
+    lastWx.rows.forEach(r => {
+      if (y > 284) return;
+      const rel = r.head > 5 ? 'tegenwind' : r.head < -5 ? 'meewind' : 'zijwind';
+      [nf0.format(r.s / 1000), localTime(r.eta, r.off), WMO(r.code), nf0.format(r.temp), r.pr ? nf1.format(r.pr) : '0', `uit ${dirName(r.wd)} ${nf0.format(r.ws)} km/u (stoten ${nf0.format(r.gust)})`, rel].forEach((t, i) => doc.text(pdfTxt(t), cols[i], y));
+      y += 5;
+    });
+  } else { doc.setFontSize(9.5); doc.text('Geen weersvoorspelling beschikbaar op het moment van maken.', 10, y); }
+  foot(2, total);
+  // deelkaarten
+  for (let k = 0; k < pages.length; k++) {
+    progress(`Deelkaart ${k + 1} van ${pages.length} maken…`);
+    const p = pages[k];
+    const cv = await drawMapCanvas(p.f.W, p.f.H, z, p.cx, p.cy, info, {i0: p.i0, i1: p.i1, kmStep, overlay: true});
+    doc.addPage('a4', p.f.o); head(`Deelkaart ${k + 1} van ${pages.length}`, `km ${nf1.format(R.d[p.i0] / 1000)} – ${nf1.format(R.d[p.i1] / 1000)}  ·  ${name}`);
+    doc.addImage(cv.toDataURL('image/jpeg', .82), 'JPEG', 10, 22, p.f.mw, p.f.mh);
+    doc.setDrawColor(180); doc.rect(10, 22, p.f.mw, p.f.mh);
+    foot(k + 3, total);
+  }
+  const fname = pdfTxt(`Groene-Route ${name}`).replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_').slice(0, 60) + '.pdf';
+  return {blob: doc.output('blob'), fname, info, pages: pages.length};
+}
+$('pdfBtn').addEventListener('click', async () => {
+  if (!route || pdfBusy) return;
+  pdfBusy = true; pdfFile = null; $('pdfBox').hidden = false; $('pdfActs').hidden = true;
+  const msg = t => { $('pdfMsg').textContent = t; };
+  msg('PDF voorbereiden…');
+  try {
+    const res = await buildPdf(msg);
+    pdfFile = new File([res.blob], res.fname, {type: 'application/pdf'});
+    const kb = Math.round(res.blob.size / 1024);
+    let note = '';
+    if (res.info.fail && !res.info.main && !res.info.osm) note = ' Let op: de kaartachtergrond kon niet geladen worden; de route en kilometers staan er wel op.';
+    else if (res.info.osm && !res.info.main) note = ' De kaartachtergrond komt van de standaardkaart van OpenStreetMap.';
+    else if (res.info.fail) note = ` ${res.info.fail} kaarttegels konden niet geladen worden.`;
+    msg(`PDF klaar: ${res.pages + 2} pagina's, ${kb >= 1024 ? nf1.format(kb / 1024) + ' MB' : kb + ' kB'}.${note}`);
+    const canShare = navigator.canShare && navigator.canShare({files: [pdfFile]});
+    $('pdfShare').hidden = !canShare; $('pdfActs').hidden = false;
+  } catch (e) {
+    msg(/script/.test(e.message) ? 'De PDF-bibliotheek kon niet geladen worden. Controleer je internetverbinding.' : 'PDF maken mislukt: ' + e.message);
+  }
+  pdfBusy = false;
+});
+$('pdfShare').addEventListener('click', async () => {
+  if (!pdfFile) return;
+  try { await navigator.share({files: [pdfFile], title: pdfFile.name, text: 'Fietsroute uit Groene Route'}); }
+  catch (e) { if (e.name !== 'AbortError') $('pdfMsg').textContent = 'Delen lukte niet. Gebruik Downloaden en verstuur het bestand vanuit je downloads.'; }
+});
+$('pdfSave').addEventListener('click', () => {
+  if (!pdfFile) return;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(pdfFile); a.download = pdfFile.name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
 });
 
 /* ---------- positie volgen: afwijking, scherm aan, resterende afstand ---------- */
@@ -930,7 +1165,8 @@ function saveState(state) { // 'none' = geen route, 'open' = nog niet bewaard, '
   $('saveBtn2').textContent = state === 'done' ? 'Deze route is bewaard' : 'Huidige route bewaren'; $('saveBtn2').disabled = state !== 'open';
   $('saveHint').hidden = state !== 'none';
 }
-function resetSave() { $('saveBox').hidden = true; $('saveMsg').innerHTML = ''; saveState(route ? 'open' : 'none'); }
+function resetPdf() { $('pdfBox').hidden = true; pdfFile = null; }
+function resetSave() { resetPdf(); $('saveBox').hidden = true; $('saveMsg').innerHTML = ''; saveState(route ? 'open' : 'none'); }
 function openSaveBox() {
   if (!route) return;
   $('saveBox').hidden = false; $('saveMsg').innerHTML = '';
@@ -981,7 +1217,7 @@ function openSaved(id) {
     setPoint('A', r.A.lat, r.A.lon, r.A.label); setPoint('B', r.B.lat, r.B.lon, r.B.label);
     const gj = expandGj(r.gj);
     altIdx = 0; $('altN').textContent = '';
-    route = parseRoute(gj); route.used = r.used; route.gj = gj; prog = null; offCount = 0; isOff = false;
+    route = parseRoute(gj); route.used = r.used; route.gj = gj; route.name = r.name; prog = null; offCount = 0; isOff = false;
     drawRoute(); analyseSlopes(); renderStats(); resetSave();
     saveState('done');
     $('resSec').hidden = false;

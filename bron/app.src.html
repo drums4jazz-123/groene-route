@@ -94,6 +94,20 @@ input[type=range]{width:100%;height:44px;accent-color:var(--brand)}
 .wxc{display:inline-flex;align-items:center;gap:5px}.wxc svg{flex:none}
 .tag{display:inline-block;font-size:12px;padding:1px 6px;border-radius:5px;font-weight:600}
 .tag.h{background:#fde2df;color:#9b1c13}.tag.t{background:#dcf3e4;color:#145c30}.tag.c{background:#e9eef0;color:#3b4a52}
+.calhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.calhead h3{font-size:20px;text-transform:none}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.cal .wd{text-align:center;font-size:13px;font-weight:600;color:var(--muted);padding:2px 0}
+.cal button{min-width:0;min-height:44px;padding:0;border-radius:8px;font:600 16px Barlow,sans-serif;font-variant-numeric:tabular-nums;background:var(--soft);border-color:transparent}
+.cal button.we{color:var(--muted)}
+.cal button.today{border-color:var(--ink);border-width:2px}
+.cal button[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:#fff}
+.cal button[aria-pressed=true].today{box-shadow:inset 0 0 0 2px #fff}
+.calstats{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:12px}
+.calstats div{background:var(--bg);padding:8px 10px}
+.calstats b{display:block;font:700 22px/1.1 "Barlow Condensed",sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
+.calstats span{font-size:13px;color:var(--muted)}
+.calkm{width:9em;height:44px;font:16px Barlow,sans-serif;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
 .foot{font-size:13px;color:var(--muted)}
 .foot a{color:inherit}
 .busy{position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:1000;background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:999px;font-weight:600;display:none}
@@ -165,6 +179,17 @@ input[type=range]{width:100%;height:44px;accent-color:var(--brand)}
       <section class="sec" id="wxSec" hidden>
         <h2>Weer onderweg</h2>
         <div id="wxBody"></div>
+      </section>
+      <section class="sec" id="calSec">
+        <h2>Woon-werk met de fiets</h2>
+        <p class="hint" style="margin:0 0 10px">Tik op een dag om hem aan of uit te vinken.</p>
+        <div class="calhead"><button class="icon" id="calPrev" aria-label="Vorige maand"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M12 4l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button><h3 id="calTitle" aria-live="polite"></h3><button class="icon" id="calNext" aria-label="Volgende maand"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M8 4l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>
+        <div class="cal" id="cal" role="grid" aria-labelledby="calTitle"></div>
+        <div class="calstats" id="calStats"></div>
+        <label class="l" for="calKm">Afstand woon-werk, heen en terug (km)</label>
+        <input type="number" id="calKm" min="0" max="300" step="0.5" inputmode="decimal" class="calkm" placeholder="bv. 24">
+        <div class="row" style="margin-top:12px"><button id="calExport">Back-up maken</button><button id="calImportBtn">Back-up terugzetten</button><input type="file" id="calImport" accept=".json,application/json" hidden></div>
+        <p class="hint" id="calMsg">De dagen worden op dit toestel bewaard. Maak af en toe een back-up, dan ben je ze niet kwijt als je de browsergegevens wist of van gsm wisselt.</p>
       </section>
       <section class="sec">
         <div class="row"><button id="follow">Volg mijn positie</button></div>
@@ -663,6 +688,72 @@ $('follow').addEventListener('click', () => {
     if (first) { map.setView(ll, Math.max(map.getZoom(), 15)); first = false; if (innerWidth < 900) closePanel(); } else if (!map.getBounds().pad(-0.2).contains(ll)) map.panTo(ll);
   }, () => { showErr('Locatie niet beschikbaar.'); $('follow').click(); }, {enableHighAccuracy: true, maximumAge: 5000});
 });
+
+/* ---------- woon-werkkalender ---------- */
+const MONTHS = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
+const pad2 = n => String(n).padStart(2, '0');
+const dkey = (y, m, d) => `${y}-${pad2(m + 1)}-${pad2(d)}`;
+const C = {days: new Set(), km: null};
+(function loadCal() {
+  const v = store.get('commute', null);
+  if (v && Array.isArray(v.days)) { v.days.forEach(d => { if (/^\d{4}-\d\d-\d\d$/.test(d)) C.days.add(d); }); C.km = typeof v.km === 'number' ? v.km : null; }
+})();
+function saveCal() {
+  store.set('commute', {days: [...C.days].sort(), km: C.km, saved: new Date().toISOString()});
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+}
+const now0 = new Date(); let calY = now0.getFullYear(), calM = now0.getMonth();
+function renderCal() {
+  $('calTitle').textContent = `${MONTHS[calM]} ${calY}`;
+  const first = new Date(calY, calM, 1), nDays = new Date(calY, calM + 1, 0).getDate(), lead = (first.getDay() + 6) % 7;
+  const t = new Date(), todayK = dkey(t.getFullYear(), t.getMonth(), t.getDate());
+  let h = ['ma', 'di', 'wo', 'do', 'vr', 'za', 'zo'].map(w => `<div class="wd" role="columnheader">${w}</div>`).join('');
+  for (let i = 0; i < lead; i++) h += '<div></div>';
+  for (let d = 1; d <= nDays; d++) {
+    const k = dkey(calY, calM, d), wd = (lead + d - 1) % 7, on = C.days.has(k);
+    h += `<button data-k="${k}" aria-pressed="${on}" class="${wd >= 5 ? 'we' : ''}${k === todayK ? ' today' : ''}" aria-label="${d} ${MONTHS[calM]}${on ? ', gefietst' : ''}">${d}</button>`;
+  }
+  $('cal').innerHTML = h;
+  renderCalStats();
+}
+function renderCalStats() {
+  const ym = `${calY}-${pad2(calM + 1)}`, y = String(calY);
+  const nMonth = [...C.days].filter(k => k.startsWith(ym)).length, nYear = [...C.days].filter(k => k.startsWith(y)).length;
+  const km = n => C.km ? `${nf0.format(n * C.km)} km` : 'vul je afstand in';
+  $('calStats').innerHTML = `<div><b>${nMonth} ${nMonth === 1 ? 'dag' : 'dagen'}</b><span>${MONTHS[calM]} · ${km(nMonth)}</span></div><div><b>${nYear} ${nYear === 1 ? 'dag' : 'dagen'}</b><span>heel ${y} · ${km(nYear)}</span></div>`;
+}
+$('cal').addEventListener('click', e => {
+  const b = e.target.closest('button[data-k]'); if (!b) return;
+  const k = b.dataset.k, on = !C.days.has(k);
+  if (on) C.days.add(k); else C.days.delete(k);
+  b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', b.textContent + ' ' + MONTHS[calM] + (on ? ', gefietst' : ''));
+  saveCal(); renderCalStats();
+});
+$('calPrev').addEventListener('click', () => { if (--calM < 0) { calM = 11; calY--; } renderCal(); });
+$('calNext').addEventListener('click', () => { if (++calM > 11) { calM = 0; calY++; } renderCal(); });
+$('calKm').value = C.km ?? '';
+$('calKm').addEventListener('change', () => { const v = parseFloat(String($('calKm').value).replace(',', '.')); C.km = v > 0 ? Math.min(300, v) : null; $('calKm').value = C.km ?? ''; saveCal(); renderCalStats(); });
+$('calExport').addEventListener('click', () => {
+  const data = JSON.stringify({app: 'Groene Route', type: 'woon-werk', km: C.km, days: [...C.days].sort()}, null, 1);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], {type: 'application/json'}));
+  const t = new Date(); a.download = `woon-werk-${dkey(t.getFullYear(), t.getMonth(), t.getDate())}.json`; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  $('calMsg').textContent = `Back-up gemaakt met ${C.days.size} dagen. Je vindt het bestand bij je downloads.`;
+});
+$('calImportBtn').addEventListener('click', () => $('calImport').click());
+$('calImport').addEventListener('change', async () => {
+  const f = $('calImport').files[0]; if (!f) return;
+  try {
+    const v = JSON.parse(await f.text());
+    if (!v || !Array.isArray(v.days)) throw new Error();
+    let n = 0; v.days.forEach(d => { if (/^\d{4}-\d\d-\d\d$/.test(d) && !C.days.has(d)) { C.days.add(d); n++; } });
+    if (typeof v.km === 'number' && !C.km) { C.km = v.km; $('calKm').value = C.km; }
+    saveCal(); renderCal();
+    $('calMsg').textContent = `Back-up teruggezet: ${n} ${n === 1 ? 'dag' : 'dagen'} toegevoegd, ${C.days.size} in totaal.`;
+  } catch (e) { $('calMsg').textContent = 'Dit bestand is geen geldige back-up van de woon-werkkalender.'; }
+  $('calImport').value = '';
+});
+renderCal();
 
 /* ---------- paneel (gsm) ---------- */
 const panel = $('panel');

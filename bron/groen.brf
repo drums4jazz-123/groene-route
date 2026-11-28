@@ -1,0 +1,241 @@
+# Fietsroute "groen" - profiel voor BRouter
+# Afgeleid van trekking.brf (BRouter). Parameters worden door de app ingevuld:
+#   groen   0..1   voorkeur voor knooppunten, goede fietspaden, autoluwe wegen
+#   maxup   %      maximale toelaatbare helling
+#   maxdown %      maximale toelaatbare afdaling
+
+---context:global
+
+assign validForBikes = true
+
+assign groen   = {{G}}
+assign maxup   = {{UP}}
+assign maxdown = {{DOWN}}
+
+# hellingen: onder de cutoff kost niets, tot maxslope een lichte kost,
+# boven de grens (cutoff + maxslope = maxup) een zeer hoge kost
+assign uphillcutoff         = 1.5
+assign downhillcutoff       = 1.5
+assign uphillcost           = 15
+assign downhillcost         = 5
+assign uphillmaxslope       = max 0 ( sub maxup 1.5 )
+assign downhillmaxslope     = max 0 ( sub maxdown 1.5 )
+assign uphillmaxslopecost   = 1500
+assign downhillmaxslopecost = 1500
+
+# kortere hellingen ook herkennen (standaard 5 en 10 m)
+assign elevationpenaltybuffer = 3
+assign elevationmaxbuffer     = 6
+
+# gewicht van de groen-voorkeur in de kostfactor
+assign gw = add 0.05 multiply 2.5 groen
+
+assign turnInstructionMode = 0
+assign processUnusedTags   = false
+
+---context:way
+
+assign any_cycleroute =
+     if      route_bicycle_icn=yes then true
+     else if route_bicycle_ncn=yes then true
+     else if route_bicycle_rcn=yes then true
+     else if route_bicycle_lcn=yes then true
+     else false
+
+assign nodeaccessgranted =
+     if any_cycleroute then true
+     else lcn=yes
+
+assign hasbikerouteoraccess =
+       or bicycle_road=yes or cyclestreet=yes or bicycle=yes|permissive|designated lcn=yes
+
+assign hascycleway = not
+  and ( or cycleway= cycleway=no|none ) and ( or cycleway:left= cycleway:left=no ) and ( or cycleway:right= cycleway:right=no ) ( or cycleway:both= cycleway:both=no )
+
+assign hascycletrack =
+       or cycleway=track|opposite_track or cycleway:right=track|opposite_track
+       or cycleway:left=track|opposite_track cycleway:both=track
+
+assign isbike = or hasbikerouteoraccess hascycleway
+
+# eigen fietsinfrastructuur (fietspad, fietsstraat, fietsweg)
+assign isbikeway =
+       or highway=cycleway
+       or bicycle_road=yes|designated
+       or cyclestreet=yes|designated
+          and highway=path|footway|track|bridleway bicycle=designated
+
+# wegdek
+assign ispaved = or surface=asphalt|paved|concrete|paving_stones|wood|metal smoothness=excellent|very_good|good
+assign isrough =
+       or surface=ground|dirt|grass|sand|mud|earth|clay|rock|stone|pebblestone|grass_paver
+       or smoothness=bad|very_bad|horrible|very_horrible|impassable|rough|poor|off_road_wheels|high_clearance
+          tracktype=grade4|grade5
+assign ismedium = or surface=unpaved|gravel|compacted|fine_gravel|cobblestone|sett tracktype=grade3
+assign istracklike = highway=track|path|footway|bridleway|road
+
+assign surfpen =
+       if ispaved then 0
+       else if isrough then 1.5
+       else if ismedium then ( if surface=compacted|fine_gravel then 0.25 else 0.5 )
+       else if istracklike then
+       (
+         if tracktype=grade1 then 0
+         else if tracktype=grade2 then 0.3
+         else 0.6
+       )
+       else 0
+
+# verkeersdrukte
+assign trafficadd =
+       switch estimated_traffic_class=        0
+       switch estimated_traffic_class=1|2     0
+       switch estimated_traffic_class=3       0.15
+       switch estimated_traffic_class=4       0.35
+       switch estimated_traffic_class=5       0.6 0.9
+
+assign fastadd = if maxspeed=70|80|90|100 then 0.3 else 0
+
+assign q =
+       if isbikeway then 0
+       else if highway=living_street then 0.1
+       else if istracklike then 0.1
+       else if motor_vehicle=no|agricultural|destination then 0.1
+       else if highway=residential then add 0.2 trafficadd
+       else if highway=service then 0.25
+       else if highway=pedestrian then 0.6
+       else if highway=unclassified then add add 0.4 trafficadd fastadd
+       else if highway=tertiary|tertiary_link then
+            add trafficadd ( if hascycletrack then 0.4 else if hascycleway then 0.7 else 1.2 )
+       else if highway=secondary|secondary_link then
+            add trafficadd ( if hascycletrack then 0.6 else if hascycleway then 1.2 else 2.0 )
+       else if highway=primary|primary_link then
+            add trafficadd ( if hascycletrack then 0.8 else if hascycleway then 1.8 else 3.5 )
+       else if highway=trunk|trunk_link then
+            ( if hascycletrack then 1.2 else if hascycleway then 4 else 8 )
+       else 1.0
+
+# fietsnetwerk (knooppunten = rcn)
+assign netpen =
+       if route_bicycle_rcn=yes then 0
+       else if any_cycleroute then 0.1
+       else 0.25
+
+assign greenpen = add q add surfpen netpen
+
+assign turncost = if any_cycleroute then 40
+                  else if junction=roundabout then 0
+                  else 90
+
+assign initialclassifier = if route=ferry then 2 else 1
+assign initialcost = if route=ferry then 10000 else 0
+
+assign defaultaccess =
+       if access= then not motorroad=yes
+       else if access=private|no then false
+       else true
+
+assign bikeaccess =
+       if bicycle= then
+       (
+         if bicycle_road=yes then true
+         else if vehicle= then ( if highway=footway then false else defaultaccess )
+         else not vehicle=private|no
+       )
+       else not bicycle=private|no|dismount|use_sidepath
+
+assign footaccess =
+       if bicycle=dismount then true
+       else if foot= then defaultaccess
+       else not foot=private|no|use_sidepath
+
+assign accesspenalty =
+       if bikeaccess then 0
+       else if footaccess then 4
+       else if any_cycleroute then 15
+       else if bicycle=use_sidepath then 25
+       else 10000
+
+assign badoneway =
+       if reversedirection=yes then
+         if oneway:bicycle=yes then true
+         else if oneway= then junction=roundabout
+         else oneway=yes|true|1
+       else oneway=-1
+
+assign onewaypenalty =
+       if ( badoneway ) then
+       (
+         if ( or hascycleway cycleway=opposite|opposite_lane|opposite_track ) then 0
+         else if ( oneway:bicycle=no            ) then 0
+         else if ( not footaccess               ) then 100
+         else if ( junction=roundabout|circular ) then 60
+         else if ( highway=primary|primary_link ) then 50
+         else if ( highway=secondary|secondary_link ) then 30
+         else if ( highway=tertiary|tertiary_link ) then 20
+         else 4.0
+       )
+       else 0.0
+
+assign costfactor
+  if ( and highway= not route=ferry ) then 10000
+  else if ( highway=motorway|motorway_link          ) then 10000
+  else if ( highway=proposed|abandoned|construction ) then 10000
+  else min 9999
+  add max onewaypenalty accesspenalty
+  if ( highway=steps ) then 60
+  else if ( route=ferry ) then 5.67
+  else if ( highway=bridleway ) then add 3 multiply gw greenpen
+  else add 1 add multiply 0.2 surfpen multiply gw greenpen
+
+assign priorityclassifier =
+  if      ( highway=motorway                          ) then  30
+  else if ( highway=motorway_link                     ) then  29
+  else if ( highway=trunk                             ) then  28
+  else if ( highway=trunk_link                        ) then  27
+  else if ( highway=primary                           ) then  26
+  else if ( highway=primary_link                      ) then  25
+  else if ( highway=secondary                         ) then  24
+  else if ( highway=secondary_link                    ) then  23
+  else if ( highway=tertiary                          ) then  22
+  else if ( highway=tertiary_link                     ) then  21
+  else if ( highway=unclassified                      ) then  20
+  else if ( highway=residential|living_street         ) then  6
+  else if ( highway=service                           ) then  6
+  else if ( highway=cycleway                          ) then  6
+  else if ( or bicycle=designated bicycle_road=yes    ) then  6
+  else if ( highway=track                             ) then if tracktype=grade1 then 6 else 4
+  else if ( highway=bridleway|road|path|footway       ) then  4
+  else if ( highway=steps                             ) then  2
+  else if ( highway=pedestrian                        ) then  2
+  else 0
+
+# tags meegeven in de uitvoer voor de analyse in de app
+assign dummyUsage = add smoothness= add segregated= add cycleway:left= cycleway:right=
+
+---context:node
+
+assign defaultaccess =
+       if ( access= ) then true
+       else if ( access=private|no ) then false
+       else true
+
+assign bikeaccess =
+       if nodeaccessgranted=yes then true
+       else if bicycle= then
+       (
+         if vehicle= then defaultaccess
+         else not vehicle=private|no
+       )
+       else not bicycle=private|no|dismount
+
+assign footaccess =
+       if bicycle=dismount then true
+       else if foot= then defaultaccess
+       else not foot=private|no
+
+assign initialcost =
+       if or highway=traffic_signals and highway=crossing crossing=traffic_signals then 20
+       else
+       if bikeaccess then 0
+       else ( if footaccess then 100 else 1000000 )

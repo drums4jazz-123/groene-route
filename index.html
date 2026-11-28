@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="nl-BE">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b5e34">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Groene Route">
+<title>Groene Route</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b5e34'/%3E%3Ccircle cx='32' cy='32' r='17' fill='none' stroke='%23fff' stroke-width='5'/%3E%3Ctext x='32' y='39' font-family='Arial' font-weight='700' font-size='19' text-anchor='middle' fill='%23fff'%3E12%3C/text%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230b5e34'/%3E%3Ccircle cx='32' cy='32' r='17' fill='none' stroke='%23fff' stroke-width='5'/%3E%3Ctext x='32' y='39' font-family='Arial' font-weight='700' font-size='19' text-anchor='middle' fill='%23fff'%3E12%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: rustig, praktisch fietsgereedschap, zoals een goede knooppuntenkaart
+   IDEA: het knooppuntbordje - groen vlak, witte cirkel, duidelijke cijfers
+   PICTURE: de kaart zelf, met de route gekleurd naar wegtype of helling
+   COLOUR and TYPE: bosgroen, wit, signaalrood voor te steile stukken; Barlow Condensed + Barlow
+   LAYOUT: kaart over het hele scherm, paneel onderaan (gsm) of links (groot scherm) */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111816);--ink:light-dark(#15201b,#e5ede9);--muted:light-dark(#5a6a62,#9fb1a8);
+--line:light-dark(#d9e3de,#2b3a33);--soft:light-dark(#eef4f0,#1a2420);--green:#0b5e34;--green2:light-dark(#2f9a5a,#58c184);--light:light-dark(#9fd3ae,#5f9e75);
+--orange:#e8890c;--red:#cf2a1f;--blue:#2457d6;--warnbg:light-dark(#fdeceb,#3a1c19);--warn:light-dark(#a3221a,#ff9d93)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow:hidden}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;margin:0;line-height:1.05}
+#app{position:fixed;inset:0;display:grid;grid-template-columns:400px minmax(0,1fr);grid-template-rows:100%}
+@media(min-width:900px){#toggle{display:none}}
+#map{grid-column:2;height:100%;background:#dfe7e2}
+#panel{grid-column:1;grid-row:1;display:flex;flex-direction:column;background:var(--bg);border-right:1px solid var(--line);overflow:hidden;z-index:500}
+.head{background:var(--green);color:#fff;padding:12px 16px calc(12px) 16px;padding-top:max(12px,env(safe-area-inset-top));display:flex;align-items:center;gap:12px}
+.kp{flex:none;width:40px;height:40px;border-radius:50%;border:3px solid #fff;display:grid;place-items:center;font:700 17px "Barlow Condensed",sans-serif}
+.head h1{font-size:26px;flex:1}
+.handle{display:none}
+#scroll{overflow-y:auto;flex:1;padding:14px 16px calc(20px + env(safe-area-inset-bottom))}
+.sec{border-bottom:1px solid var(--line);padding:6px 0 16px;margin-bottom:12px}
+.sec:last-child{border:0}
+h2{font-size:21px;margin:4px 0 10px}
+label.l{display:block;font-weight:600;font-size:15px;margin:10px 0 4px}
+.pt{display:flex;gap:6px;align-items:center;margin-bottom:8px}
+.dot{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:#fff;font:700 14px "Barlow Condensed",sans-serif}
+.dot.a{background:var(--green)}.dot.b{background:var(--red)}
+.pt input{flex:1;height:44px;font:16px Barlow,sans-serif;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.pt input.active{border-color:var(--green2);box-shadow:0 0 0 2px color-mix(in srgb,var(--green2) 35%,transparent)}
+button{font:600 15px Barlow,sans-serif;min-height:44px;min-width:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;padding:0 12px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+button.icon{padding:0;display:grid;place-items:center}
+button.primary{background:var(--green);border-color:var(--green);color:#fff;width:100%;font-size:17px;margin-top:14px}
+button.primary:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.hint{font-size:14px;color:var(--muted);margin:4px 0 0}
+.results{position:relative}
+.results ul{list-style:none;margin:0 0 8px 34px;padding:0;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.results li button{width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;font-weight:500;padding:8px 10px;line-height:1.3}
+.results li:last-child button{border-bottom:0}
+.slider{display:grid;grid-template-columns:minmax(0,1fr) 4.4em;gap:10px;align-items:center}
+.slider output{font:700 20px "Barlow Condensed",sans-serif;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:44px;accent-color:var(--green)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.two input{width:100%;height:44px;font:16px Barlow,sans-serif;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.msg{padding:10px 12px;border-radius:8px;background:var(--warnbg);color:var(--warn);font-size:15px;margin-top:10px}
+.msg.info{background:var(--soft);color:var(--ink)}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.figs div{background:var(--bg);padding:8px 10px}
+.figs b{display:block;font:700 24px/1.1 "Barlow Condensed",sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
+.figs span{font-size:13px;color:var(--muted)}
+.bars{margin-top:12px}
+.bar{display:grid;grid-template-columns:8.5em minmax(0,1fr) 3.4em;gap:8px;align-items:center;font-size:14px;margin:4px 0}
+.bar i{display:block;height:12px;border-radius:6px;background:var(--soft);overflow:hidden}
+.bar i em{display:block;height:100%}
+.bar b{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0 6px}
+.chips button{min-height:36px;border-radius:999px;font-size:14px}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;color:var(--muted)}
+.legend span{white-space:nowrap}.legend i{display:inline-block;width:20px;height:6px;border-radius:3px;vertical-align:middle;margin-right:5px}
+.prof{position:relative;height:150px;margin-top:8px;touch-action:none}
+.prof svg{position:absolute;inset:0;width:100%;height:100%}
+.proftip{font-size:13px;color:var(--muted);min-height:1.4em;font-variant-numeric:tabular-nums}
+.viol{list-style:none;padding:0;margin:8px 0 0}
+.viol li{margin:0 0 6px}
+.viol button{width:100%;text-align:left;font-weight:500;display:flex;gap:8px;align-items:center;padding:6px 10px}
+.viol b{color:var(--red);font-variant-numeric:tabular-nums;white-space:nowrap}
+.wx{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+.wx th{text-align:left;color:var(--muted);font-weight:600;border-bottom:2px solid var(--line);padding:4px 4px}
+.wx td{border-bottom:1px solid var(--line);padding:5px 4px;white-space:nowrap}
+.wx td.n{text-align:right}
+.wxsum{margin:0 0 10px}
+.wind{display:inline-flex;align-items:center;gap:4px}
+.tag{display:inline-block;font-size:12px;padding:1px 6px;border-radius:5px;font-weight:600}
+.tag.h{background:#fde2df;color:#9b1c13}.tag.t{background:#dcf3e4;color:#145c30}.tag.c{background:#e9eef0;color:#3b4a52}
+.foot{font-size:13px;color:var(--muted)}
+.foot a{color:inherit}
+.busy{position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:1000;background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:999px;font-weight:600;display:none}
+.busy.on{display:block}
+/* kaartmarkers */
+.pin{width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.4);display:grid;place-items:center}
+.pin span{transform:rotate(45deg);color:#fff;font:700 14px "Barlow Condensed",Arial,sans-serif}
+.wmark{display:flex;flex-direction:column;align-items:center;gap:1px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))}
+.wmark .ws{font:700 12px/1 Barlow,Arial,sans-serif;background:#fff;color:#111;border-radius:4px;padding:1px 3px}
+.vmark{width:22px;height:22px;border-radius:50%;background:var(--red);color:#fff;border:2px solid #fff;display:grid;place-items:center;font:700 14px Arial,sans-serif;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.me{width:18px;height:18px;border-radius:50%;background:var(--blue);border:3px solid #fff;box-shadow:0 0 0 6px rgba(36,87,214,.25)}
+.leaflet-popup-content{font:14px/1.4 Barlow,Arial,sans-serif;margin:10px 12px}
+.leaflet-popup-content b{font-weight:600}
+.leaflet-control-layers{font:14px Barlow,sans-serif}
+@media(max-width:899px){
+  #app{grid-template-columns:1fr;grid-template-rows:1fr}
+  #map{grid-column:1;grid-row:1}
+  #panel{z-index:1001;grid-row:1;position:absolute;left:0;right:0;bottom:0;max-height:78vh;height:auto;border:0;border-radius:16px 16px 0 0;box-shadow:0 -4px 20px rgba(0,0,0,.25);transition:transform .25s ease}
+  #panel.small{transform:translateY(calc(100% - 64px - env(safe-area-inset-bottom)))}
+  .head{border-radius:16px 16px 0 0;padding-top:8px;cursor:pointer}
+  .handle{display:block;position:absolute;top:5px;left:50%;width:44px;height:4px;margin-left:-22px;border-radius:2px;background:rgba(255,255,255,.6)}
+  .head h1{font-size:23px}
+  .kp{width:36px;height:36px;font-size:15px}
+}
+@media(prefers-reduced-motion:reduce){#panel{transition:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="map" role="application" aria-label="Kaart"></div>
+  <aside id="panel">
+    <div class="head" id="head"><span class="handle"></span><div class="kp">GR</div><h1 id="headTitle">Groene Route</h1><button class="icon" id="toggle" aria-label="Paneel in- of uitklappen" style="background:transparent;border-color:rgba(255,255,255,.5);color:#fff"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path id="chev" d="M4 12l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>
+    <div id="scroll">
+      <section class="sec">
+        <h2>Van en naar</h2>
+        <div class="pt"><span class="dot a">A</span><input id="inA" type="search" placeholder="Vertrek: adres of tik op kaart" autocomplete="off" enterkeyhint="search"><button class="icon" id="gpsA" aria-label="Mijn locatie als vertrek" title="Mijn locatie"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3" stroke="currentColor" stroke-width="2"/></svg></button></div>
+        <div class="results" id="resA"></div>
+        <div class="pt"><span class="dot b">B</span><input id="inB" type="search" placeholder="Bestemming: adres of tik op kaart" autocomplete="off" enterkeyhint="search"><button class="icon" id="swap" aria-label="Vertrek en bestemming omwisselen" title="Omwisselen"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v14M3 14l4 4 4-4M17 20V6M13 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+        <div class="results" id="resB"></div>
+        <p class="hint" id="tapHint">Tik op de kaart om het vertrekpunt te kiezen. Markers kun je verslepen.</p>
+      </section>
+      <section class="sec">
+        <h2>Voorkeuren</h2>
+        <label class="l" for="groen">Groen: knooppunten, fietspaden, autoluwe wegen</label>
+        <div class="slider"><input type="range" id="groen" min="0" max="100" step="5"><output id="groenOut"></output></div>
+        <p class="hint" id="groenTxt"></p>
+        <label class="l" for="up">Maximale helling</label>
+        <div class="slider"><input type="range" id="up" min="2" max="20" step="1"><output id="upOut"></output></div>
+        <label class="l" for="down">Maximale afdaling</label>
+        <div class="slider"><input type="range" id="down" min="2" max="20" step="1"><output id="downOut"></output></div>
+        <div class="two">
+          <div><label class="l" for="dep">Vertrek</label><input type="datetime-local" id="dep"></div>
+          <div><label class="l" for="speed">Gem. snelheid (km/u)</label><input type="number" id="speed" min="8" max="45" step="1" inputmode="numeric"></div>
+        </div>
+        <button class="primary" id="go" disabled>Bereken route</button>
+        <div id="err"></div>
+      </section>
+      <section class="sec" id="resSec" hidden>
+        <div class="row" style="justify-content:space-between"><h2 style="margin:0">Route</h2><div class="row"><button id="alt" title="Toon een alternatieve route">Alternatief <span id="altN"></span></button><button id="gpx">GPX</button></div></div>
+        <div class="figs" style="margin-top:10px" id="figs"></div>
+        <div class="bars" id="bars"></div>
+        <div class="chips" role="group" aria-label="Kleur van de route"><button id="cmType" aria-pressed="true">Kleur: wegtype</button><button id="cmSlope" aria-pressed="false">Kleur: helling</button></div>
+        <div class="legend" id="legend"></div>
+        <h3 style="font-size:18px;margin-top:14px">Hoogteprofiel</h3>
+        <div class="proftip" id="proftip">Schuif over het profiel om de plek op de kaart te zien.</div>
+        <div class="prof" id="prof"><svg id="profSvg" aria-label="Hoogteprofiel"></svg></div>
+        <div id="violBox"></div>
+      </section>
+      <section class="sec" id="wxSec" hidden>
+        <h2>Weer onderweg</h2>
+        <div id="wxBody"></div>
+      </section>
+      <section class="sec">
+        <div class="row"><button id="follow">Volg mijn positie</button></div>
+        <p class="foot" style="margin-top:12px">Routes: <a href="https://brouter.de" target="_blank" rel="noopener">BRouter</a> op OpenStreetMap-data. Weer: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Adressen: Nominatim. Kaart: © OpenStreetMap-bijdragers, CyclOSM, OpenTopoMap, Waymarked Trails. Hoogtes zijn afgerond op 1 m en kunnen bij bruggen en korte hellingen afwijken.</p>
+      </section>
+    </div>
+  </aside>
+</div>
+<div class="busy" id="busy" role="status" aria-live="polite"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const PROFILE_TPL = "\n---context:global\n\nassign validForBikes = true\n\nassign groen   = {{G}}\nassign maxup   = {{UP}}\nassign maxdown = {{DOWN}}\n\nassign uphillcutoff         = 1.5\nassign downhillcutoff       = 1.5\nassign uphillcost           = 15\nassign downhillcost         = 5\nassign uphillmaxslope       = max 0 ( sub maxup 1.5 )\nassign downhillmaxslope     = max 0 ( sub maxdown 1.5 )\nassign uphillmaxslopecost   = 1500\nassign downhillmaxslopecost = 1500\n\nassign elevationpenaltybuffer = 3\nassign elevationmaxbuffer     = 6\n\nassign gw = add 0.05 multiply 2.5 groen\n\nassign turnInstructionMode = 0\nassign processUnusedTags   = false\n\n---context:way\n\nassign any_cycleroute =\n     if      route_bicycle_icn=yes then true\n     else if route_bicycle_ncn=yes then true\n     else if route_bicycle_rcn=yes then true\n     else if route_bicycle_lcn=yes then true\n     else false\n\nassign nodeaccessgranted =\n     if any_cycleroute then true\n     else lcn=yes\n\nassign hasbikerouteoraccess =\n       or bicycle_road=yes or cyclestreet=yes or bicycle=yes|permissive|designated lcn=yes\n\nassign hascycleway = not\n  and ( or cycleway= cycleway=no|none ) and ( or cycleway:left= cycleway:left=no ) and ( or cycleway:right= cycleway:right=no ) ( or cycleway:both= cycleway:both=no )\n\nassign hascycletrack =\n       or cycleway=track|opposite_track or cycleway:right=track|opposite_track\n       or cycleway:left=track|opposite_track cycleway:both=track\n\nassign isbike = or hasbikerouteoraccess hascycleway\n\nassign isbikeway =\n       or highway=cycleway\n       or bicycle_road=yes|designated\n       or cyclestreet=yes|designated\n          and highway=path|footway|track|bridleway bicycle=designated\n\nassign ispaved = or surface=asphalt|paved|concrete|paving_stones|wood|metal smoothness=excellent|very_good|good\nassign isrough =\n       or surface=ground|dirt|grass|sand|mud|earth|clay|rock|stone|pebblestone|grass_paver\n       or smoothness=bad|very_bad|horrible|very_horrible|impassable|rough|poor|off_road_wheels|high_clearance\n          tracktype=grade4|grade5\nassign ismedium = or surface=unpaved|gravel|compacted|fine_gravel|cobblestone|sett tracktype=grade3\nassign istracklike = highway=track|path|footway|bridleway|road\n\nassign surfpen =\n       if ispaved then 0\n       else if isrough then 1.5\n       else if ismedium then ( if surface=compacted|fine_gravel then 0.25 else 0.5 )\n       else if istracklike then\n       (\n         if tracktype=grade1 then 0\n         else if tracktype=grade2 then 0.3\n         else 0.6\n       )\n       else 0\n\nassign trafficadd =\n       switch estimated_traffic_class=        0\n       switch estimated_traffic_class=1|2     0\n       switch estimated_traffic_class=3       0.15\n       switch estimated_traffic_class=4       0.35\n       switch estimated_traffic_class=5       0.6 0.9\n\nassign fastadd = if maxspeed=70|80|90|100 then 0.3 else 0\n\nassign q =\n       if isbikeway then 0\n       else if highway=living_street then 0.1\n       else if istracklike then 0.1\n       else if motor_vehicle=no|agricultural|destination then 0.1\n       else if highway=residential then add 0.2 trafficadd\n       else if highway=service then 0.25\n       else if highway=pedestrian then 0.6\n       else if highway=unclassified then add add 0.4 trafficadd fastadd\n       else if highway=tertiary|tertiary_link then\n            add trafficadd ( if hascycletrack then 0.4 else if hascycleway then 0.7 else 1.2 )\n       else if highway=secondary|secondary_link then\n            add trafficadd ( if hascycletrack then 0.6 else if hascycleway then 1.2 else 2.0 )\n       else if highway=primary|primary_link then\n            add trafficadd ( if hascycletrack then 0.8 else if hascycleway then 1.8 else 3.5 )\n       else if highway=trunk|trunk_link then\n            ( if hascycletrack then 1.2 else if hascycleway then 4 else 8 )\n       else 1.0\n\nassign netpen =\n       if route_bicycle_rcn=yes then 0\n       else if any_cycleroute then 0.1\n       else 0.25\n\nassign greenpen = add q add surfpen netpen\n\nassign turncost = if any_cycleroute then 40\n                  else if junction=roundabout then 0\n                  else 90\n\nassign initialclassifier = if route=ferry then 2 else 1\nassign initialcost = if route=ferry then 10000 else 0\n\nassign defaultaccess =\n       if access= then not motorroad=yes\n       else if access=private|no then false\n       else true\n\nassign bikeaccess =\n       if bicycle= then\n       (\n         if bicycle_road=yes then true\n         else if vehicle= then ( if highway=footway then false else defaultaccess )\n         else not vehicle=private|no\n       )\n       else not bicycle=private|no|dismount|use_sidepath\n\nassign footaccess =\n       if bicycle=dismount then true\n       else if foot= then defaultaccess\n       else not foot=private|no|use_sidepath\n\nassign accesspenalty =\n       if bikeaccess then 0\n       else if footaccess then 4\n       else if any_cycleroute then 15\n       else if bicycle=use_sidepath then 25\n       else 10000\n\nassign badoneway =\n       if reversedirection=yes then\n         if oneway:bicycle=yes then true\n         else if oneway= then junction=roundabout\n         else oneway=yes|true|1\n       else oneway=-1\n\nassign onewaypenalty =\n       if ( badoneway ) then\n       (\n         if ( or hascycleway cycleway=opposite|opposite_lane|opposite_track ) then 0\n         else if ( oneway:bicycle=no            ) then 0\n         else if ( not footaccess               ) then 100\n         else if ( junction=roundabout|circular ) then 60\n         else if ( highway=primary|primary_link ) then 50\n         else if ( highway=secondary|secondary_link ) then 30\n         else if ( highway=tertiary|tertiary_link ) then 20\n         else 4.0\n       )\n       else 0.0\n\nassign costfactor\n  if ( and highway= not route=ferry ) then 10000\n  else if ( highway=motorway|motorway_link          ) then 10000\n  else if ( highway=proposed|abandoned|construction ) then 10000\n  else min 9999\n  add max onewaypenalty accesspenalty\n  if ( highway=steps ) then 60\n  else if ( route=ferry ) then 5.67\n  else if ( highway=bridleway ) then add 3 multiply gw greenpen\n  else add 1 add multiply 0.2 surfpen multiply gw greenpen\n\nassign priorityclassifier =\n  if      ( highway=motorway                          ) then  30\n  else if ( highway=motorway_link                     ) then  29\n  else if ( highway=trunk                             ) then  28\n  else if ( highway=trunk_link                        ) then  27\n  else if ( highway=primary                           ) then  26\n  else if ( highway=primary_link                      ) then  25\n  else if ( highway=secondary                         ) then  24\n  else if ( highway=secondary_link                    ) then  23\n  else if ( highway=tertiary                          ) then  22\n  else if ( highway=tertiary_link                     ) then  21\n  else if ( highway=unclassified                      ) then  20\n  else if ( highway=residential|living_street         ) then  6\n  else if ( highway=service                           ) then  6\n  else if ( highway=cycleway                          ) then  6\n  else if ( or bicycle=designated bicycle_road=yes    ) then  6\n  else if ( highway=track                             ) then if tracktype=grade1 then 6 else 4\n  else if ( highway=bridleway|road|path|footway       ) then  4\n  else if ( highway=steps                             ) then  2\n  else if ( highway=pedestrian                        ) then  2\n  else 0\n\nassign dummyUsage = add smoothness= add segregated= add cycleway:left= cycleway:right=\n\n---context:node\n\nassign defaultaccess =\n       if ( access= ) then true\n       else if ( access=private|no ) then false\n       else true\n\nassign bikeaccess =\n       if nodeaccessgranted=yes then true\n       else if bicycle= then\n       (\n         if vehicle= then defaultaccess\n         else not vehicle=private|no\n       )\n       else not bicycle=private|no|dismount\n\nassign footaccess =\n       if bicycle=dismount then true\n       else if foot= then defaultaccess\n       else not foot=private|no\n\nassign initialcost =\n       if or highway=traffic_signals and highway=crossing crossing=traffic_signals then 20\n       else\n       if bikeaccess then 0\n       else ( if footaccess then 100 else 1000000 )\n";
+const BROUTER = 'https://brouter.de/brouter';
+const $ = id => document.getElementById(id);
+const nf0 = new Intl.NumberFormat('nl-BE', {maximumFractionDigits: 0});
+const nf1 = new Intl.NumberFormat('nl-BE', {minimumFractionDigits: 1, maximumFractionDigits: 1});
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- instellingen ---------- */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('gr_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('gr_' + k, JSON.stringify(v)); } catch (e) {} }
+};
+const S = {
+  groen: store.get('groen', 70), up: store.get('up', 6), down: store.get('down', 8), speed: store.get('speed', 18),
+  A: store.get('A', null), B: store.get('B', null), color: store.get('color', 'type'), layer: store.get('layer', 'Fietskaart (CyclOSM)')
+};
+let active = S.A ? 'B' : 'A';
+let route = null, altIdx = 0, profileCache = {};
+
+/* ---------- kaart ---------- */
+const map = L.map('map', {zoomControl: true, attributionControl: true}).setView([51.0, 4.4], 9);
+if (innerWidth < 900) map.attributionControl.setPosition('topright');
+const layers = {
+  'Fietskaart (CyclOSM)': L.tileLayer('https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', {maxZoom: 20, subdomains: 'abc', attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · CyclOSM'}),
+  'Standaard (OSM)': L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}),
+  'Reliëf (OpenTopoMap)': L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {maxZoom: 17, subdomains: 'abc', attribution: '© OpenStreetMap · SRTM · OpenTopoMap (CC-BY-SA)'})
+};
+const overlays = {'Fietsnetwerken en knooppunten': L.tileLayer('https://tile.waymarkedtrails.org/cycling/{z}/{x}/{y}.png', {maxZoom: 18, opacity: .75, attribution: 'Waymarked Trails'})};
+(layers[S.layer] || layers['Fietskaart (CyclOSM)']).addTo(map);
+L.control.layers(layers, overlays, {position: 'topright'}).addTo(map);
+map.on('baselayerchange', e => store.set('layer', e.name));
+const routeLayer = L.layerGroup().addTo(map), wxLayer = L.layerGroup().addTo(map), violLayer = L.layerGroup().addTo(map);
+const pinIcon = (t, c) => L.divIcon({className: '', html: `<div class="pin" style="background:${c}"><span>${t}</span></div>`, iconSize: [30, 30], iconAnchor: [15, 30]});
+const markers = {};
+const hover = L.circleMarker([0, 0], {radius: 7, color: '#fff', weight: 3, fillColor: '#15201b', fillOpacity: 1});
+
+function setPoint(which, lat, lon, label, fromSearch) {
+  S[which] = {lat: +lat, lon: +lon, label: label || `${(+lat).toFixed(5)}, ${(+lon).toFixed(5)}`};
+  store.set(which, S[which]);
+  $('in' + which).value = S[which].label;
+  if (markers[which]) markers[which].setLatLng([lat, lon]);
+  else {
+    markers[which] = L.marker([lat, lon], {draggable: true, icon: pinIcon(which, which === 'A' ? '#0b5e34' : '#cf2a1f'), keyboard: true, title: which === 'A' ? 'Vertrek' : 'Bestemming'}).addTo(map);
+    markers[which].on('dragend', ev => { const p = ev.target.getLatLng(); setPoint(which, p.lat, p.lng); if (route) calc(); });
+  }
+  if (!label) reverse(which);
+  if (fromSearch) map.setView([lat, lon], Math.max(map.getZoom(), 14));
+  active = which === 'A' ? 'B' : 'A';
+  markActive();
+  updateGo();
+}
+function markActive() {
+  $('inA').classList.toggle('active', active === 'A'); $('inB').classList.toggle('active', active === 'B');
+  $('tapHint').textContent = `Tik op de kaart om ${active === 'A' ? 'het vertrekpunt' : 'de bestemming'} te kiezen. Markers kun je verslepen.`;
+}
+function updateGo() { $('go').disabled = !(S.A && S.B); }
+map.on('click', e => setPoint(active, e.latlng.lat, e.latlng.lng));
+['A', 'B'].forEach(w => {
+  $('in' + w).addEventListener('focus', () => { active = w; markActive(); });
+  $('in' + w).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); search(w); } });
+});
+
+/* ---------- adres zoeken (Nominatim, alleen op Enter) ---------- */
+let lastNomi = 0;
+async function nomiWait() { const w = lastNomi + 1100 - Date.now(); if (w > 0) await new Promise(r => setTimeout(r, w)); lastNomi = Date.now(); }
+async function search(w) {
+  const q = $('in' + w).value.trim(); const box = $('res' + w);
+  if (q.length < 3) return;
+  box.innerHTML = '<p class="hint" style="margin-left:34px">Zoeken…</p>';
+  try {
+    await nomiWait();
+    const b = map.getBounds();
+    const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=nl&q=${encodeURIComponent(q)}&viewbox=${b.getWest()},${b.getNorth()},${b.getEast()},${b.getSouth()}`;
+    const res = await (await fetch(url)).json();
+    if (!res.length) { box.innerHTML = '<p class="hint" style="margin-left:34px">Niets gevonden. Probeer een plaatsnaam of tik op de kaart.</p>'; return; }
+    box.innerHTML = '<ul>' + res.map((r, i) => `<li><button data-i="${i}">${esc(r.display_name)}</button></li>`).join('') + '</ul>';
+    box.querySelectorAll('button').forEach(btn => btn.addEventListener('click', () => {
+      const r = res[+btn.dataset.i]; box.innerHTML = '';
+      setPoint(w, r.lat, r.lon, shortName(r.display_name), true);
+    }));
+  } catch (e) { box.innerHTML = '<p class="hint" style="margin-left:34px">Zoeken lukt niet (geen verbinding?).</p>'; }
+}
+const shortName = s => s.split(', ').slice(0, 3).join(', ');
+async function reverse(w) {
+  const p = S[w]; if (!p) return;
+  try {
+    await nomiWait();
+    const r = await (await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&accept-language=nl&lat=${p.lat}&lon=${p.lon}`)).json();
+    if (r && r.address && S[w] === p) {
+      const a = r.address;
+      const lbl = [a.road || a.pedestrian || a.cycleway || a.path || a.hamlet, a.village || a.town || a.city || a.municipality].filter(Boolean).join(', ') || shortName(r.display_name || '');
+      if (lbl) { p.label = lbl; $('in' + w).value = lbl; store.set(w, p); }
+    }
+  } catch (e) {}
+}
+$('swap').addEventListener('click', () => {
+  const a = S.A, b = S.B;
+  ['A', 'B'].forEach(w => { if (markers[w]) { map.removeLayer(markers[w]); delete markers[w]; } S[w] = null; $('in' + w).value = ''; });
+  if (b) setPoint('A', b.lat, b.lon, b.label); if (a) setPoint('B', a.lat, a.lon, a.label);
+  store.set('A', S.A); store.set('B', S.B);
+  if (route && S.A && S.B) calc();
+});
+function locate(cb) {
+  if (!navigator.geolocation) { showErr('Je toestel geeft geen locatie door.'); return; }
+  busy('Locatie zoeken…');
+  navigator.geolocation.getCurrentPosition(p => { busy(); cb(p.coords.latitude, p.coords.longitude); },
+    () => { busy(); showErr('Locatie niet beschikbaar. Geef de browser toestemming voor je locatie.'); }, {enableHighAccuracy: true, timeout: 15000});
+}
+$('gpsA').addEventListener('click', () => locate((la, lo) => { setPoint('A', la, lo); map.setView([la, lo], 14); }));
+
+/* ---------- voorkeuren ---------- */
+function groenText(g) {
+  if (g <= 15) return 'Vooral de kortste fietsbare weg.';
+  if (g <= 45) return 'Lichte voorkeur voor rustige wegen en fietspaden.';
+  if (g <= 75) return 'Duidelijke voorkeur voor knooppunten, fietspaden en autoluwe wegen.';
+  if (g <= 90) return 'Sterke voorkeur: omwegen worden aanvaard.';
+  return 'Maximaal groen: forse omwegen mogelijk.';
+}
+const limTxt = v => v >= 20 ? 'geen' : v + ' %';
+function initPrefs() {
+  const dep = new Date(Math.ceil(Date.now() / 9e5) * 9e5);
+  $('dep').value = new Date(dep - dep.getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
+  [['groen', v => v + ' %'], ['up', limTxt], ['down', limTxt]].forEach(([k, f]) => {
+    const el = $(k); el.value = S[k];
+    const upd = () => { S[k] = +el.value; $(k + 'Out').textContent = f(S[k]); store.set(k, S[k]); if (k === 'groen') $('groenTxt').textContent = groenText(S.groen); if (route) { staleHint(); if (k !== 'groen') { analyseSlopes(); renderStats(); } } };
+    el.addEventListener('input', upd); upd();
+  });
+  $('speed').value = S.speed;
+  $('speed').addEventListener('change', () => { S.speed = Math.min(45, Math.max(8, +$('speed').value || 18)); $('speed').value = S.speed; store.set('speed', S.speed); if (route) { renderStats(); loadWeather(); } });
+  $('dep').addEventListener('change', () => { if (route) loadWeather(); });
+}
+function staleHint() { $('err').innerHTML = '<div class="msg info">Voorkeuren gewijzigd. Tik op <b>Bereken route</b> om ze toe te passen.</div>'; }
+
+/* ---------- BRouter ---------- */
+function profileText() {
+  const lim = v => v >= 20 ? 40 : v;
+  return PROFILE_TPL.replace('{{G}}', (S.groen / 100).toFixed(2)).replace('{{UP}}', lim(S.up)).replace('{{DOWN}}', lim(S.down));
+}
+async function profileId(force) {
+  const key = `${S.groen}|${S.up}|${S.down}`;
+  if (profileCache[key] && !force) return profileCache[key];
+  const r = await fetch(BROUTER + '/profile', {method: 'POST', headers: {'Content-Type': 'text/plain'}, body: profileText()});
+  const t = await r.text(); let j;
+  try { j = JSON.parse(t); } catch (e) { throw new Error(brouterError(t)); }
+  if (j.error) throw new Error('Profielfout: ' + j.error);
+  return (profileCache[key] = j.profileid);
+}
+function brouterError(t) {
+  if (/retry later/i.test(t)) return 'De BRouter-server is even overbelast. Probeer het over een minuut opnieuw.';
+  if (/from-position not mapped/i.test(t)) return 'Het vertrekpunt ligt te ver van een fietsbare weg. Verplaats de groene marker.';
+  if (/to-position not mapped/i.test(t)) return 'De bestemming ligt te ver van een fietsbare weg. Verplaats de rode marker.';
+  if (/not mapped/i.test(t)) return 'Een punt ligt buiten het gebied met kaartdata of te ver van een weg.';
+  if (/killed|timeout|time limit/i.test(t)) return 'De route is te lang of te ingewikkeld voor de server. Kies dichterbij gelegen punten of verlaag Groen.';
+  if (/no track found|target island/i.test(t)) return 'Er is geen fietsbare route gevonden tussen deze punten.';
+  return 'Route berekenen mislukt: ' + t.slice(0, 160);
+}
+async function fetchRoute() {
+  const ll = `${S.A.lon.toFixed(6)},${S.A.lat.toFixed(6)}|${S.B.lon.toFixed(6)},${S.B.lat.toFixed(6)}`;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const pid = await profileId(attempt > 0);
+    const r = await fetch(`${BROUTER}?lonlats=${ll}&profile=${pid}&alternativeidx=${altIdx}&format=geojson`);
+    const t = await r.text();
+    if (r.ok && t.trim().startsWith('{')) return JSON.parse(t);
+    if (attempt === 0 && /profile|not found|unknown/i.test(t) && !/not mapped/i.test(t)) continue;
+    throw new Error(brouterError(t));
+  }
+}
+async function calc() {
+  if (!(S.A && S.B)) return;
+  $('err').innerHTML = '';
+  busy('Route berekenen…');
+  try {
+    const gj = await fetchRoute();
+    route = parseRoute(gj);
+    drawRoute(); analyseSlopes(); renderStats(); fitRoute();
+    $('resSec').hidden = false;
+    $('altN').textContent = altIdx ? `(${altIdx + 1}/4)` : '';
+    busy();
+    loadWeather();
+  } catch (e) {
+    busy();
+    showErr(e.message && !/Failed to fetch|NetworkError|Load failed/i.test(e.message) ? e.message : 'Geen verbinding met de routeserver. Controleer je internet en probeer opnieuw.');
+  }
+}
+$('go').addEventListener('click', () => { altIdx = 0; calc(); });
+$('alt').addEventListener('click', () => { altIdx = (altIdx + 1) % 4; calc(); });
+function showErr(m) { $('err').innerHTML = `<div class="msg">${esc(m)}</div>`; openPanel(); }
+function busy(m) { const b = $('busy'); b.textContent = m || ''; b.classList.toggle('on', !!m); }
+
+/* ---------- route ontleden ---------- */
+function hav(a, b, c, d) { const R = 6371000, r = Math.PI / 180, x = (c - a) * r, y = (d - b) * r; const h = Math.sin(x / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin(y / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); }
+function tagsOf(s) { const o = {}; s.split(' ').forEach(kv => { const i = kv.indexOf('='); if (i > 0) o[kv.slice(0, i)] = kv.slice(i + 1); }); return o; }
+function classify(t) {
+  const hw = t.highway || '';
+  const track = /^(track|opposite_track)$/.test(t.cycleway) || /track/.test(t['cycleway:right'] || '') || /track/.test(t['cycleway:left'] || '') || t['cycleway:both'] === 'track';
+  const lane = !!(t.cycleway && !/^(no|none)$/.test(t.cycleway)) || /lane/.test((t['cycleway:right'] || '') + (t['cycleway:left'] || '') + (t['cycleway:both'] || ''));
+  const bikeway = hw === 'cycleway' || /yes|designated/.test(t.cyclestreet || '') || /yes|designated/.test(t.bicycle_road || '') || (/^(path|footway|track|bridleway)$/.test(hw) && t.bicycle === 'designated');
+  const tc = +(t.estimated_traffic_class || 0), sp = +(t.maxspeed || 0);
+  let cat;
+  if (bikeway) cat = 'fiets';
+  else if (/^(living_street|residential|service|track|path|footway|bridleway|road|pedestrian)$/.test(hw) || /^(no|agricultural|destination)$/.test(t.motor_vehicle || '')) cat = tc >= 4 ? 'gemengd' : 'luw';
+  else if (hw === 'unclassified') cat = (tc >= 4 || sp >= 70) ? 'gemengd' : 'luw';
+  else if (/^(tertiary|secondary|primary|trunk)/.test(hw)) cat = track ? 'fiets' : (lane || /^tertiary/.test(hw)) ? 'gemengd' : 'druk';
+  else if (hw === 'steps') cat = 'gemengd';
+  else cat = 'luw';
+  const s = t.surface || '';
+  const rough = /^(ground|dirt|grass|sand|mud|earth|clay|rock|stone|pebblestone|grass_paver|gravel|unpaved|compacted|fine_gravel)$/.test(s) || /grade[345]/.test(t.tracktype || '') || (/^(track|path|bridleway)$/.test(hw) && !s && !/grade1/.test(t.tracktype || ''));
+  const cobble = /^(cobblestone|sett)$/.test(s);
+  const net = t.route_bicycle_rcn === 'yes' ? 'kp' : (t.route_bicycle_ncn === 'yes' || t.route_bicycle_icn === 'yes' || t.route_bicycle_lcn === 'yes') ? 'net' : '';
+  return {cat, rough, cobble, net};
+}
+function parseRoute(gj) {
+  const f = gj.features[0], p = f.properties, c = f.geometry.coordinates;
+  const lat = [], lon = [], ele = [], d = [0];
+  c.forEach((q, i) => { lon.push(q[0]); lat.push(q[1]); ele.push(q.length > 2 ? q[2] : null); if (i) d.push(d[i - 1] + hav(lat[i - 1], lon[i - 1], lat[i], lon[i])); });
+  // vul ontbrekende hoogtes aan
+  for (let i = 0; i < ele.length; i++) if (ele[i] == null) ele[i] = i ? ele[i - 1] : (ele.find(e => e != null) ?? 0);
+  // wegtypes per stuk (messages: elke rij sluit een stuk af, met lengte in m)
+  const segs = []; let acc = 0;
+  (p.messages || []).slice(1).forEach(r => { const len = +r[3]; segs.push({from: acc, to: acc + len, ...classify(tagsOf(r[9] || ''))}); acc += len; });
+  const total = d[d.length - 1], scale = acc > 0 ? total / acc : 1;
+  segs.forEach(s => { s.from *= scale; s.to *= scale; });
+  const cls = new Array(lat.length); let si = 0;
+  for (let i = 0; i < lat.length; i++) {
+    const mid = i < lat.length - 1 ? (d[i] + d[i + 1]) / 2 : d[i];
+    while (si < segs.length - 1 && segs[si].to < mid) si++;
+    cls[i] = segs[si] || {cat: 'luw', rough: false, cobble: false, net: ''};
+  }
+  return {lat, lon, ele, d, total, cls, segs, ascend: +p['filtered ascend'] || 0};
+}
+
+/* ---------- hellingen ---------- */
+const STEP = 20;
+function analyseSlopes() {
+  const R = route, n = Math.max(2, Math.floor(R.total / STEP) + 1), e = new Array(n), x = new Array(n);
+  let j = 0;
+  for (let i = 0; i < n; i++) {
+    const s = Math.min(i * STEP, R.total); x[i] = s;
+    while (j < R.d.length - 2 && R.d[j + 1] < s) j++;
+    const span = R.d[j + 1] - R.d[j] || 1, t = Math.min(1, Math.max(0, (s - R.d[j]) / span));
+    e[i] = R.ele[j] + (R.ele[j + 1] - R.ele[j]) * t;
+  }
+  // gladstrijken (±60 m) tegen afrondingsruis
+  const sm = e.map((_, i) => { let a = 0, c = 0; for (let k = -3; k <= 3; k++) { const q = i + k; if (q >= 0 && q < n) { a += e[q]; c++; } } return a / c; });
+  const K = 3, g = sm.map((_, i) => { const a = Math.max(0, i - K), b = Math.min(n - 1, i + K); return b > a ? (sm[b] - sm[a]) / ((b - a) * STEP) * 100 : 0; });
+  // afdaling met 3 m hysterese
+  let desc = 0, ref = sm[0];
+  for (let i = 1; i < n; i++) { if (sm[i] > ref) ref = sm[i]; else if (ref - sm[i] >= 3) { desc += ref - sm[i]; ref = sm[i]; } }
+  // overschrijdingen
+  const upL = S.up >= 20 ? Infinity : S.up, dnL = S.down >= 20 ? Infinity : S.down, viol = [];
+  let cur = null;
+  for (let i = 0; i < n; i++) {
+    const type = g[i] > upL ? 'up' : g[i] < -dnL ? 'down' : null;
+    if (type && cur && cur.type === type) { cur.to = i; cur.max = type === 'up' ? Math.max(cur.max, g[i]) : Math.min(cur.max, g[i]); }
+    else { if (cur) viol.push(cur); cur = type ? {type, from: i, to: i, max: g[i]} : null; }
+  }
+  if (cur) viol.push(cur);
+  R.viol = viol.filter(v => (v.to - v.from) * STEP >= 40).map(v => ({...v, len: (v.to - v.from + 1) * STEP, dh: sm[v.to] - sm[v.from], km: x[v.from] / 1000}));
+  R.prof = {x, e: sm, g}; R.descend = desc;
+  R.minE = Math.min(...sm); R.maxE = Math.max(...sm);
+  drawViol(); renderProfile(); if (S.color === 'slope') drawRoute();
+}
+
+/* ---------- tekenen ---------- */
+const CAT = {fiets: ['Fietspad', '#0b5e34'], luw: ['Autoluw', '#3fae63'], gemengd: ['Gemengd verkeer', '#e8890c'], druk: ['Druk, geen fietspad', '#cf2a1f']};
+const slopeCol = g => { const a = Math.abs(g); if (g >= 0) return a < 2 ? '#2457d6' : a < 4 ? '#f2b705' : a < 6 ? '#f06e14' : '#c8141e'; return a < 2 ? '#2457d6' : a < 4 ? '#58b96f' : '#0b7a3c'; };
+function idxAt(dist) { const d = route.d; let lo = 0, hi = d.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (d[m] < dist) lo = m; else hi = m; } return lo; }
+function gradAt(dist) { const P = route.prof; if (!P) return 0; return P.g[Math.min(P.g.length - 1, Math.round(dist / STEP))]; }
+function drawRoute() {
+  routeLayer.clearLayers();
+  const R = route; if (!R) return;
+  const colOf = i => S.color === 'slope' ? slopeCol(gradAt(R.d[i])) : CAT[R.cls[i].cat][1];
+  const ll = R.lat.map((la, i) => [la, R.lon[i]]);
+  L.polyline(ll, {color: '#fff', weight: 9, opacity: .9}).addTo(routeLayer);
+  let start = 0, col = colOf(0);
+  for (let i = 1; i < ll.length; i++) {
+    const c = i < ll.length - 1 ? colOf(i) : null;
+    if (c !== col) { L.polyline(ll.slice(start, i + 1), {color: col, weight: 5, opacity: 1}).addTo(routeLayer); start = i; col = c; }
+  }
+  if (S.color === 'type') {
+    // onverharde stukken gestippeld
+    let s0 = -1;
+    for (let i = 0; i < ll.length; i++) {
+      const r = R.cls[i].rough && i < ll.length - 1;
+      if (r && s0 < 0) s0 = i; else if (!r && s0 >= 0) { L.polyline(ll.slice(s0, i + 1), {color: '#5b3a1a', weight: 2.5, dashArray: '3 6', opacity: .95}).addTo(routeLayer); s0 = -1; }
+    }
+  }
+  renderLegend();
+}
+function drawViol() {
+  violLayer.clearLayers();
+  route.viol.forEach((v, k) => {
+    const i = idxAt((v.from + v.to) / 2 * STEP);
+    L.marker([route.lat[i], route.lon[i]], {icon: L.divIcon({className: '', html: `<div class="vmark">!</div>`, iconSize: [22, 22], iconAnchor: [11, 11]}), title: 'Te steil'})
+      .bindPopup(`<b>${v.type === 'up' ? 'Helling' : 'Afdaling'} boven je grens</b><br>max. ${nf1.format(Math.abs(v.max))} % over ${nf0.format(v.len)} m (${nf0.format(Math.abs(v.dh))} m hoogteverschil)<br>bij km ${nf1.format(v.km)}`).addTo(violLayer);
+  });
+}
+function renderLegend() {
+  $('legend').innerHTML = S.color === 'type'
+    ? Object.values(CAT).map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('') + '<span><i style="background:repeating-linear-gradient(90deg,#5b3a1a 0 3px,transparent 3px 8px)"></i>Onverhard</span>'
+    : [['vlak < 2 %', '#2457d6'], ['2–4 %', '#f2b705'], ['4–6 %', '#f06e14'], ['≥ 6 %', '#c8141e'], ['daling 2–4 %', '#58b96f'], ['daling ≥ 4 %', '#0b7a3c']].map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('');
+}
+['type', 'slope'].forEach(m => $(m === 'type' ? 'cmType' : 'cmSlope').addEventListener('click', () => {
+  S.color = m; store.set('color', m); $('cmType').setAttribute('aria-pressed', m === 'type'); $('cmSlope').setAttribute('aria-pressed', m === 'slope'); drawRoute();
+}));
+function fitRoute() { const b = L.latLngBounds(route.lat.map((la, i) => [la, route.lon[i]])); const small = innerWidth < 900; map.fitBounds(b, {paddingTopLeft: [30, 30], paddingBottomRight: [30, small ? 90 : 30]}); if (small) closePanel(); }
+const hm = s => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} u ${String(m % 60).padStart(2, '0')}`; };
+function renderStats() {
+  const R = route, km = R.total / 1000, sum = {fiets: 0, luw: 0, gemengd: 0, druk: 0};
+  let kp = 0, net = 0, rough = 0, cob = 0;
+  R.segs.forEach(s => { const L_ = s.to - s.from; sum[s.cat] += L_; if (s.net === 'kp') kp += L_; if (s.net) net += L_; if (s.rough) rough += L_; if (s.cobble) cob += L_; });
+  const tot = R.total || 1, pct = v => Math.round(v / tot * 100);
+  const time = R.total / (S.speed / 3.6);
+  $('figs').innerHTML = [
+    [nf1.format(km) + ' km', 'afstand'], [hm(time), `aan ${S.speed} km/u`], [pct(sum.fiets + sum.luw) + ' %', 'groen'],
+    [nf0.format(R.ascend) + ' m', 'stijgen'], [nf0.format(R.descend) + ' m', 'dalen'],
+    [R.viol.length ? `<span style="color:var(--red)">${R.viol.length}</span>` : '0', 'te steile stukken']
+  ].map(([b, s]) => `<div><b>${b}</b><span>${s}</span></div>`).join('');
+  const rows = [['Fietspad', sum.fiets, CAT.fiets[1]], ['Autoluw', sum.luw, CAT.luw[1]], ['Gemengd verkeer', sum.gemengd, CAT.gemengd[1]], ['Druk, geen fietspad', sum.druk, CAT.druk[1]], ['Op knooppunten', kp, '#0b5e34'], ['Fietsnetwerk totaal', net, '#6a9f80'], ['Onverhard', rough, '#7a5530'], ['Kasseien', cob, '#8a8a8a']];
+  $('bars').innerHTML = rows.filter((r, i) => i < 5 || r[1] > 0).map(([n, v, c]) => `<div class="bar"><span>${n}</span><i><em style="width:${pct(v)}%;background:${c}"></em></i><b>${pct(v)} %</b></div>`).join('');
+  $('headTitle').textContent = `${nf1.format(km)} km · ${pct(sum.fiets + sum.luw)} % groen`;
+  renderViolList();
+}
+function renderViolList() {
+  const R = route, box = $('violBox');
+  if (!R.viol.length) { box.innerHTML = `<p class="hint">Geen stukken boven je grenzen (${limTxt(S.up)} stijgen, ${limTxt(S.down)} dalen).</p>`; return; }
+  box.innerHTML = `<h3 style="font-size:18px;margin-top:12px">Boven je grens</h3><ul class="viol">` + R.viol.map((v, k) =>
+    `<li><button data-k="${k}"><b>${nf1.format(Math.abs(v.max))} %</b><span>${v.type === 'up' ? 'helling' : 'afdaling'}, ${nf0.format(v.len)} m bij km ${nf1.format(v.km)}</span></button></li>`).join('') + '</ul><p class="hint">De server vermijdt zulke stukken waar het kan. Blijven ze staan, dan is er in de buurt geen vlakker alternatief, of zit de afwijking in de hoogtedata.</p>';
+  box.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    const v = R.viol[+b.dataset.k], i = idxAt((v.from + v.to) / 2 * STEP); map.setView([R.lat[i], R.lon[i]], 16); if (innerWidth < 900) closePanel();
+  }));
+}
+
+/* ---------- hoogteprofiel ---------- */
+const svg = $('profSvg');
+function renderProfile() {
+  const P = route && route.prof; if (!P) return;
+  const W = svg.clientWidth, H = svg.clientHeight; if (!W || !H) return;
+  const padL = 34, padB = 18, padT = 6, w = W - padL - 4, h = H - padB - padT;
+  const lo = Math.floor(route.minE / 10) * 10, hi = Math.max(lo + 20, Math.ceil(route.maxE / 10) * 10), X = s => padL + s / route.total * w, Y = e => padT + h - (e - lo) / (hi - lo) * h;
+  // vlakken per hellingsklasse, aaneengesloten stukken samen
+  let bands = '';
+  const n = P.x.length, base = (padT + h).toFixed(1);
+  for (let i = 0; i < n - 1;) {
+    const c = slopeCol(P.g[i]); let j = i + 1;
+    while (j < n - 1 && slopeCol(P.g[j]) === c) j++;
+    let d = `M${X(P.x[i]).toFixed(1)} ${base}`;
+    for (let k = i; k <= j; k++) d += ` L${X(P.x[k]).toFixed(1)} ${Y(P.e[k]).toFixed(1)}`;
+    bands += `<path d="${d} L${X(P.x[j]).toFixed(1)} ${base}Z" fill="${c}" opacity=".85"/>`;
+    i = j;
+  }
+  const line = P.x.map((s, i) => `${i ? 'L' : 'M'}${X(s).toFixed(1)} ${Y(P.e[i]).toFixed(1)}`).join('');
+  const viol = route.viol.map(v => `<rect x="${X(P.x[v.from]).toFixed(1)}" y="${padT}" width="${Math.max(2, X(P.x[v.to]) - X(P.x[v.from])).toFixed(1)}" height="${h}" fill="var(--red)" opacity=".18"/>`).join('');
+  const km = route.total / 1000, tick = km > 150 ? 50 : km > 60 ? 20 : km > 25 ? 10 : km > 10 ? 5 : km > 4 ? 2 : 1;
+  let ticks = '';
+  for (let k = 0; k <= km; k += tick) ticks += `<text x="${X(k * 1000).toFixed(1)}" y="${H - 4}" font-size="11" fill="var(--muted)" text-anchor="middle">${k}</text>`;
+  const eTicks = [lo, hi].map(e => `<text x="${padL - 4}" y="${(Y(e) + 4).toFixed(1)}" font-size="11" fill="var(--muted)" text-anchor="end">${e}</text><line x1="${padL}" x2="${W - 4}" y1="${Y(e).toFixed(1)}" y2="${Y(e).toFixed(1)}" stroke="var(--line)"/>`).join('');
+  svg.innerHTML = eTicks + bands + viol + `<path d="${line}" fill="none" stroke="var(--ink)" stroke-width="1.4"/>` + ticks + `<text x="${W - 4}" y="${H - 4}" font-size="11" fill="var(--muted)" text-anchor="end">km</text><line id="cur" x1="0" x2="0" y1="${padT}" y2="${padT + h}" stroke="var(--ink)" stroke-width="1.5" visibility="hidden"/>`;
+  svg._geo = {padL, w};
+}
+const profRO = new ResizeObserver(() => renderProfile()); profRO.observe($('prof'));
+function profMove(ev) {
+  if (!route || !svg._geo) return;
+  const r = svg.getBoundingClientRect(), {padL, w} = svg._geo;
+  const s = Math.min(route.total, Math.max(0, (ev.clientX - r.left - padL) / w * route.total));
+  const i = idxAt(s), P = route.prof, k = Math.min(P.e.length - 1, Math.round(s / STEP));
+  const cur = svg.querySelector('#cur'); if (cur) { cur.setAttribute('x1', ev.clientX - r.left); cur.setAttribute('x2', ev.clientX - r.left); cur.setAttribute('visibility', 'visible'); }
+  hover.setLatLng([route.lat[i], route.lon[i]]); if (!map.hasLayer(hover)) hover.addTo(map);
+  $('proftip').textContent = `km ${nf1.format(s / 1000)} · ${nf0.format(P.e[k])} m · helling ${nf1.format(P.g[k])} % · ${CAT[route.cls[i].cat][0].toLowerCase()}${route.cls[i].net === 'kp' ? ', knooppunt' : ''}`;
+}
+$('prof').addEventListener('pointermove', profMove);
+$('prof').addEventListener('pointerdown', profMove);
+
+/* ---------- weer ---------- */
+const WMO = c => c === 0 ? 'helder' : c <= 2 ? 'licht bewolkt' : c === 3 ? 'bewolkt' : c <= 48 ? 'mist' : c <= 55 ? 'motregen' : c <= 57 ? 'ijzel (motregen)' : c <= 65 ? 'regen' : c <= 67 ? 'ijzel' : c <= 77 ? 'sneeuw' : c <= 82 ? 'regenbuien' : c <= 86 ? 'sneeuwbuien' : 'onweer';
+const DIRS = ['N', 'NNO', 'NO', 'ONO', 'O', 'OZO', 'ZO', 'ZZO', 'Z', 'ZZW', 'ZW', 'WZW', 'W', 'WNW', 'NW', 'NNW'];
+const dirName = d => DIRS[Math.round(((d % 360) + 360) % 360 / 22.5) % 16];
+function bearingAt(s) {
+  const a = idxAt(Math.max(0, s - 200)), b = Math.min(route.d.length - 1, idxAt(Math.min(route.total, s + 200)) + 1), r = Math.PI / 180;
+  const y = Math.sin((route.lon[b] - route.lon[a]) * r) * Math.cos(route.lat[b] * r);
+  const x = Math.cos(route.lat[a] * r) * Math.sin(route.lat[b] * r) - Math.sin(route.lat[a] * r) * Math.cos(route.lat[b] * r) * Math.cos((route.lon[b] - route.lon[a]) * r);
+  return (Math.atan2(y, x) / r + 360) % 360;
+}
+function arrowSvg(dir, col, size) { // pijl wijst waar de wind naartoe waait
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" style="transform:rotate(${(dir + 180) % 360}deg)"><path d="M12 2l6 9h-4v11h-4V11H6z" fill="${col}" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/></svg>`;
+}
+function precipSvg(snow) {
+  return snow ? '<svg width="16" height="16" viewBox="0 0 24 24"><path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7" stroke="#2a6fd6" stroke-width="2.4" stroke-linecap="round"/></svg>'
+              : '<svg width="14" height="16" viewBox="0 0 20 24"><path d="M10 2C10 2 3 11 3 15.5a7 7 0 0014 0C17 11 10 2 10 2z" fill="#2a6fd6" stroke="#fff" stroke-width="1.5"/></svg>';
+}
+let wxToken = 0;
+async function loadWeather() {
+  if (!route) return;
+  const token = ++wxToken, R = route;
+  wxLayer.clearLayers(); $('wxSec').hidden = false; $('wxBody').innerHTML = '<p class="hint">Weersvoorspelling ophalen…</p>';
+  const dep = $('dep').value ? new Date($('dep').value) : new Date(), v = S.speed / 3.6;
+  const N = Math.min(24, Math.max(2, Math.round(R.total / 5000) + 1)), pts = [];
+  for (let k = 0; k < N; k++) { const s = R.total * k / (N - 1), i = idxAt(s); pts.push({s, lat: R.lat[i], lon: R.lon[i], eta: new Date(+dep + s / v * 1000)}); }
+  const now = Date.now(), lastEta = +pts[N - 1].eta;
+  if (lastEta > now + 15.5 * 864e5) { $('wxBody').innerHTML = '<p class="hint">Er is nog geen voorspelling: dat kan tot 16 dagen vooruit.</p>'; return; }
+  const days = Math.min(16, Math.max(1, Math.ceil((lastEta - now) / 864e5) + 1)), past = +dep < now ? Math.min(3, Math.ceil((now - dep) / 864e5) + 1) : 0;
+  const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + pts.map(p => p.lat.toFixed(4)).join(',') + '&longitude=' + pts.map(p => p.lon.toFixed(4)).join(',') +
+    '&hourly=temperature_2m,precipitation,precipitation_probability,snowfall,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m&timeformat=unixtime&timezone=auto' +
+    `&forecast_days=${days}` + (past ? `&past_days=${past}` : '');
+  try {
+    let res = await (await fetch(url)).json(); if (token !== wxToken) return;
+    if (res.error) throw new Error(res.reason);
+    if (!Array.isArray(res)) res = [res];
+    const rows = pts.map((p, k) => {
+      const H = res[k].hourly, t = +p.eta / 1000; let bi = 0, bd = Infinity;
+      H.time.forEach((x, i) => { const dd = Math.abs(x - t); if (dd < bd) { bd = dd; bi = i; } });
+      const ws = H.wind_speed_10m[bi], wd = H.wind_direction_10m[bi], br = bearingAt(p.s), ang = (wd - br) * Math.PI / 180;
+      return {...p, off: res[k].utc_offset_seconds, temp: H.temperature_2m[bi], pr: H.precipitation[bi] || 0, prob: H.precipitation_probability[bi], snow: (H.snowfall[bi] || 0) > 0, code: H.weather_code[bi], ws, wd, gust: H.wind_gusts_10m[bi], head: ws * Math.cos(ang), cross: Math.abs(ws * Math.sin(ang))};
+    });
+    renderWeather(rows);
+  } catch (e) {
+    if (token === wxToken) $('wxBody').innerHTML = '<p class="hint">Weersvoorspelling ophalen mislukt. Probeer later opnieuw.</p>';
+  }
+}
+const localTime = (d, off) => { const x = new Date(+d + off * 1000); return String(x.getUTCHours()).padStart(2, '0') + ':' + String(x.getUTCMinutes()).padStart(2, '0'); };
+const windTag = r => r.head > 5 ? '<span class="tag h">tegen</span>' : r.head < -5 ? '<span class="tag t">mee</span>' : '<span class="tag c">zij</span>';
+function renderWeather(rows) {
+  wxLayer.clearLayers();
+  rows.forEach(r => {
+    const col = r.head > 5 ? '#cf2a1f' : r.head < -5 ? '#159447' : '#55636b', wet = r.pr >= 0.1 || r.prob >= 50;
+    const html = `<div class="wmark">${arrowSvg(r.wd, col, 30)}<span class="ws">${Math.round(r.ws)}${wet ? ' ' : ''}${wet ? precipSvg(r.snow) : ''}</span></div>`;
+    L.marker([r.lat, r.lon], {icon: L.divIcon({className: '', html, iconSize: [40, 50], iconAnchor: [-4, 25]}), interactive: true, keyboard: false})
+      .bindPopup(`<b>km ${nf1.format(r.s / 1000)} · ${localTime(r.eta, r.off)}</b><br>${WMO(r.code)}, ${nf1.format(r.temp)} °C<br>Neerslag ${nf1.format(r.pr)} mm/u (kans ${r.prob ?? '–'} %)<br>Wind uit ${dirName(r.wd)} ${nf0.format(r.ws)} km/u, stoten ${nf0.format(r.gust)} km/u<br>${r.head > 5 ? 'Tegenwind' : r.head < -5 ? 'Meewind' : 'Zijwind'} ${nf0.format(Math.abs(r.head))} km/u`).addTo(wxLayer);
+  });
+  const avgHead = rows.reduce((a, r) => a + r.head, 0) / rows.length, maxProb = Math.max(...rows.map(r => r.prob || 0)), sumPr = rows.reduce((a, r) => a + r.pr, 0), snow = rows.some(r => r.snow);
+  const maxG = Math.max(...rows.map(r => r.gust)), tMin = Math.min(...rows.map(r => r.temp)), tMax = Math.max(...rows.map(r => r.temp));
+  const windS = avgHead > 4 ? `gemiddeld <b>${nf0.format(avgHead)} km/u tegenwind</b>` : avgHead < -4 ? `gemiddeld <b>${nf0.format(-avgHead)} km/u meewind</b>` : 'vooral <b>zijwind</b> of weinig wind';
+  const rainS = snow ? '<b>sneeuw</b> mogelijk' : maxProb >= 60 || sumPr > 1 ? `<b>regen waarschijnlijk</b> (kans tot ${maxProb} %)` : maxProb >= 30 ? `kans op een bui tot ${maxProb} %` : 'waarschijnlijk droog';
+  $('wxBody').innerHTML = `<p class="wxsum">Onderweg ${windS}, ${rainS}. ${nf0.format(tMin)}${tMax - tMin >= 1 ? '–' + nf0.format(tMax) : ''} °C, windstoten tot ${nf0.format(maxG)} km/u.</p>
+  <div style="overflow-x:auto"><table class="wx"><thead><tr><th>km</th><th>uur</th><th>weer</th><th class="n">°C</th><th class="n">mm</th><th>wind</th></tr></thead><tbody>` +
+    rows.map(r => `<tr><td>${nf0.format(r.s / 1000)}</td><td>${localTime(r.eta, r.off)}</td><td>${WMO(r.code)}</td><td class="n">${nf0.format(r.temp)}</td><td class="n">${r.pr ? nf1.format(r.pr) : '0'}</td><td><span class="wind">${arrowSvg(r.wd, '#55636b', 16)}${nf0.format(r.ws)} ${windTag(r)}</span></td></tr>`).join('') +
+    `</tbody></table></div><p class="hint">Uren volgen uit je vertrektijd en gemiddelde snelheid. Pijlen tonen waar de wind naartoe waait: rood is tegenwind, groen meewind.</p>`;
+}
+
+/* ---------- GPX ---------- */
+$('gpx').addEventListener('click', () => {
+  if (!route) return;
+  const name = `${S.A.label} - ${S.B.label}`;
+  const pts = route.lat.map((la, i) => `<trkpt lat="${la.toFixed(6)}" lon="${route.lon[i].toFixed(6)}"><ele>${route.ele[i]}</ele></trkpt>`).join('\n');
+  const gpx = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Groene Route" xmlns="http://www.topografix.com/GPX/1/1">\n<trk><name>${esc(name)}</name><trkseg>\n${pts}\n</trkseg></trk>\n</gpx>\n`;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([gpx], {type: 'application/gpx+xml'}));
+  a.download = name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_').slice(0, 60) + '.gpx'; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+});
+
+/* ---------- positie volgen ---------- */
+let watchId = null, meMarker = null;
+$('follow').addEventListener('click', () => {
+  if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; if (meMarker) { map.removeLayer(meMarker); meMarker = null; } $('follow').textContent = 'Volg mijn positie'; return; }
+  if (!navigator.geolocation) { showErr('Je toestel geeft geen locatie door.'); return; }
+  $('follow').textContent = 'Stop volgen';
+  let first = true;
+  watchId = navigator.geolocation.watchPosition(p => {
+    const ll = [p.coords.latitude, p.coords.longitude];
+    if (!meMarker) meMarker = L.marker(ll, {icon: L.divIcon({className: '', html: '<div class="me"></div>', iconSize: [18, 18], iconAnchor: [9, 9]}), interactive: false}).addTo(map);
+    else meMarker.setLatLng(ll);
+    if (first) { map.setView(ll, Math.max(map.getZoom(), 15)); first = false; if (innerWidth < 900) closePanel(); } else if (!map.getBounds().pad(-0.2).contains(ll)) map.panTo(ll);
+  }, () => { showErr('Locatie niet beschikbaar.'); $('follow').click(); }, {enableHighAccuracy: true, maximumAge: 5000});
+});
+
+/* ---------- paneel (gsm) ---------- */
+const panel = $('panel');
+function closePanel() { panel.classList.add('small'); $('chev').setAttribute('d', 'M4 8l6 6 6-6'); }
+function openPanel() { panel.classList.remove('small'); $('chev').setAttribute('d', 'M4 12l6-6 6 6'); }
+$('head').addEventListener('click', e => { if (innerWidth >= 900) return; panel.classList.contains('small') ? openPanel() : closePanel(); });
+
+/* ---------- start ---------- */
+initPrefs();
+$('cmType').setAttribute('aria-pressed', S.color === 'type'); $('cmSlope').setAttribute('aria-pressed', S.color === 'slope');
+const A0 = S.A, B0 = S.B;
+if (A0) setPoint('A', A0.lat, A0.lon, A0.label);
+if (B0) setPoint('B', B0.lat, B0.lon, B0.label);
+if (A0 && B0) map.fitBounds([[A0.lat, A0.lon], [B0.lat, B0.lon]], {padding: [40, 40]});
+else if (A0) map.setView([A0.lat, A0.lon], 13);
+active = !S.A ? 'A' : !S.B ? 'B' : 'A'; markActive(); updateGo();
+setTimeout(() => map.invalidateSize(), 300);
+}
+</script>
+</body>
+</html>

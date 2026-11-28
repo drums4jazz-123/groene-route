@@ -136,8 +136,6 @@ button.ok{background:var(--brand);border-color:var(--brand);color:#fff}
 .fab[aria-pressed=true] svg{animation:fabpulse 1.6s ease-in-out infinite}
 @keyframes fabpulse{50%{transform:scale(.8)}}
 @media(prefers-reduced-motion:reduce){.fab[aria-pressed=true] svg{animation:none}}
-#follow{background:var(--brand);border-color:var(--brand);color:#fff;display:inline-flex;align-items:center;gap:8px;font-size:16px;padding:0 16px}
-#follow.on{background:#159447;border-color:#159447}
 @media(min-width:900px){.fab{bottom:40px}}
 .busy{position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:1000;background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:999px;font-weight:600;display:none}
 .busy.on{display:block}
@@ -258,7 +256,6 @@ button.ok{background:var(--brand);border-color:var(--brand);color:#fff}
         <p class="hint" style="margin-top:10px">De aangeduide dagen worden automatisch bewaard op dit toestel.</p>
       </section>
       <section class="sec">
-        <div class="row"><button id="follow"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l7 19-7-4-7 4z" fill="currentColor"/></svg><span id="followTxt">Volg mijn positie</span></button></div>
         <p class="foot" style="margin-top:12px">Routes: <a href="https://brouter.de" target="_blank" rel="noopener">BRouter</a> op OpenStreetMap-data. Weer: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Adressen: Nominatim. Kaart: © OpenStreetMap-bijdragers, CyclOSM, OpenTopoMap, Waymarked Trails. Hoogtes zijn afgerond op 1 m en kunnen bij bruggen en korte hellingen afwijken.</p>
       </section>
     </div>
@@ -1253,13 +1250,12 @@ function stopFollow() {
   watchId = null; prog = null; offCount = 0; isOff = false;
   if (meMarker) { map.removeLayer(meMarker); meMarker = null; }
   try { if (wakeLock) wakeLock.release(); } catch (e) {} wakeLock = null;
-  $('navbar').hidden = true; $('followTxt').textContent = 'Volg mijn positie'; $('follow').classList.remove('on'); $('fab').setAttribute('aria-pressed', 'false'); $('fabTxt').textContent = 'Volg mij'; $('fab').setAttribute('aria-label', 'Volg mijn positie');
+  $('navbar').hidden = true; $('fab').setAttribute('aria-pressed', 'false'); $('fabTxt').textContent = 'Volg mij'; $('fab').setAttribute('aria-label', 'Volg mijn positie');
 }
-$('fab').addEventListener('click', () => $('follow').click());
-$('follow').addEventListener('click', () => {
+$('fab').addEventListener('click', () => {
   if (watchId !== null) { stopFollow(); return; }
   if (!navigator.geolocation) { showErr('Je toestel geeft geen locatie door.'); return; }
-  $('followTxt').textContent = 'Stop volgen'; $('follow').classList.add('on'); $('fab').setAttribute('aria-pressed', 'true'); $('fabTxt').textContent = 'Stop'; $('fab').setAttribute('aria-label', 'Stop met volgen');
+  $('fab').setAttribute('aria-pressed', 'true'); $('fabTxt').textContent = 'Stop'; $('fab').setAttribute('aria-label', 'Stop met volgen');
   $('navbar').hidden = false; $('navRest').textContent = 'Locatie zoeken…'; $('navEta').textContent = ''; navStatus('', 'Het scherm blijft aan zolang je je positie volgt.');
   keepAwake(); startLive();
   let first = true;

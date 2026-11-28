@@ -213,7 +213,7 @@ button.ok{background:var(--brand);border-color:var(--brand);color:#fff}
         <p class="hint" id="routeMsg" aria-live="polite">De routes staan alleen op dit toestel. Maak af en toe een back-up.</p>
       </section>
       <section class="sec" id="resSec" hidden>
-        <div class="row" style="justify-content:space-between"><h2 style="margin:0">Route</h2><div class="row"><button id="alt" title="Toon een alternatieve route">Alternatief <span id="altN"></span></button><button id="gpx">GPX</button><button id="saveBtn">Bewaren</button></div></div>
+        <div class="row" style="justify-content:space-between"><h2 style="margin:0">Route</h2><div class="row"><button id="alt" title="Toon een alternatieve route">Alternatief <span id="altN"></span></button><button id="gpx">GPX</button></div></div>
         <div class="figs" style="margin-top:10px" id="figs"></div>
         <div class="bars" id="bars"></div>
         <div class="chips" role="group" aria-label="Kleur van de route"><button id="cmType" aria-pressed="true">Kleur: wegtype</button><button id="cmSlope" aria-pressed="false">Kleur: helling</button></div>
@@ -925,7 +925,6 @@ function routeShares(R) {
   return {rust: Math.round(rust / (R.total || 1) * 100), kp: Math.round(kp / (R.total || 1) * 100)};
 }
 function saveState(state) { // 'none' = geen route, 'open' = nog niet bewaard, 'done' = bewaard
-  $('saveBtn').textContent = state === 'done' ? 'Bewaard' : 'Bewaren'; $('saveBtn').disabled = state !== 'open';
   $('saveBtn2').textContent = state === 'done' ? 'Deze route is bewaard' : 'Huidige route bewaren'; $('saveBtn2').disabled = state !== 'open';
   $('saveHint').hidden = state !== 'none';
 }
@@ -938,10 +937,6 @@ function openSaveBox() {
   $('saveName').focus(); $('saveName').select();
 }
 $('saveBtn2').addEventListener('click', () => { $('saveBox').hidden ? openSaveBox() : ($('saveBox').hidden = true); });
-$('saveBtn').addEventListener('click', () => {
-  if (!route) return;
-  openSaveBox();
-});
 function doSave() {
   if (!route || !route.gj) return;
   const name = $('saveName').value.trim() || `${S.A.label} → ${S.B.label}`;

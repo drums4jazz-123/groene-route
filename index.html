@@ -160,7 +160,10 @@ button.ok{background:var(--brand);border-color:var(--brand);color:#fff}
 .leaflet-popup-content{font:14px/1.4 Barlow,Arial,sans-serif;margin:10px 12px}
 .leaflet-popup-content b{font-weight:600}
 .leaflet-control-layers{font:14px Barlow,sans-serif}
-.compass{line-height:0;filter:drop-shadow(0 1px 3px rgba(0,0,0,.35));pointer-events:none}
+.compass{line-height:0;filter:drop-shadow(0 1px 3px rgba(0,0,0,.35));cursor:pointer}
+.compass svg{transition:transform .4s ease}
+.maparrow{transform:rotate(calc(var(--a) + var(--mb, 0deg)))}
+@media(prefers-reduced-motion:reduce){.compass svg{transition:none}}
 @media(max-width:899px){
   #app{grid-template-columns:1fr;grid-template-rows:1fr}
   #map{grid-column:1;grid-row:1}
@@ -253,6 +256,7 @@ button.ok{background:var(--brand);border-color:var(--brand);color:#fff}
 <button class="fab" id="fab" aria-pressed="false" aria-label="Volg mijn positie" title="Volg mijn positie"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l7 19-7-4-7 4z" fill="currentColor"/></svg><span id="fabTxt">Volg mij</span></button>
 <div class="navbar" id="navbar" hidden><div class="navmain"><b id="navRest">–</b><span id="navEta"></span></div><div class="navstat" id="navStat" role="status" aria-live="assertive"></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="lib/leaflet-rotate-0.2.8.js"></script>
 <script>
 {
 const PROFILE_TPL = "\n---context:global\n\nassign validForBikes = true\n\nassign rustig  = {{R}}\nassign knoop   = {{K}}\nassign maxup   = {{UP}}\nassign maxdown = {{DOWN}}\n\nassign uphillcutoff         = 1.5\nassign downhillcutoff       = 1.5\nassign uphillcost           = 15\nassign downhillcost         = 5\nassign uphillmaxslope       = max 0 ( sub maxup 1.5 )\nassign downhillmaxslope     = max 0 ( sub maxdown 1.5 )\nassign uphillmaxslopecost   = 1500\nassign downhillmaxslopecost = 1500\n\nassign elevationpenaltybuffer = 3\nassign elevationmaxbuffer     = 6\n\nassign gwr = add 0.05 multiply 2.5 rustig\nassign gwk = multiply 3 knoop\n\nassign turnInstructionMode = 0\nassign processUnusedTags   = false\n\n---context:way\n\nassign any_cycleroute =\n     if      route_bicycle_icn=yes then true\n     else if route_bicycle_ncn=yes then true\n     else if route_bicycle_rcn=yes then true\n     else if route_bicycle_lcn=yes then true\n     else false\n\nassign nodeaccessgranted =\n     if any_cycleroute then true\n     else lcn=yes\n\nassign hasbikerouteoraccess =\n       or bicycle_road=yes or cyclestreet=yes or bicycle=yes|permissive|designated lcn=yes\n\nassign hascycleway = not\n  and ( or cycleway= cycleway=no|none ) and ( or cycleway:left= cycleway:left=no ) and ( or cycleway:right= cycleway:right=no ) ( or cycleway:both= cycleway:both=no )\n\nassign hascycletrack =\n       or cycleway=track|opposite_track or cycleway:right=track|opposite_track\n       or cycleway:left=track|opposite_track cycleway:both=track\n\nassign isbike = or hasbikerouteoraccess hascycleway\n\nassign isbikeway =\n       or highway=cycleway\n       or bicycle_road=yes|designated\n       or cyclestreet=yes|designated\n          and highway=path|footway|track|bridleway bicycle=designated\n\nassign ispaved = or surface=asphalt|paved|concrete|paving_stones|wood|metal smoothness=excellent|very_good|good\nassign isrough =\n       or surface=ground|dirt|grass|sand|mud|earth|clay|rock|stone|pebblestone|grass_paver\n       or smoothness=bad|very_bad|horrible|very_horrible|impassable|rough|poor|off_road_wheels|high_clearance\n          tracktype=grade4|grade5\nassign ismedium = or surface=unpaved|gravel|compacted|fine_gravel|cobblestone|sett tracktype=grade3\nassign istracklike = highway=track|path|footway|bridleway|road\n\nassign surfpen =\n       if ispaved then 0\n       else if isrough then 1.5\n       else if ismedium then ( if surface=compacted|fine_gravel then 0.25 else 0.5 )\n       else if istracklike then\n       (\n         if tracktype=grade1 then 0\n         else if tracktype=grade2 then 0.3\n         else 0.6\n       )\n       else 0\n\nassign trafficadd =\n       switch estimated_traffic_class=        0\n       switch estimated_traffic_class=1|2     0\n       switch estimated_traffic_class=3       0.15\n       switch estimated_traffic_class=4       0.35\n       switch estimated_traffic_class=5       0.6 0.9\n\nassign fastadd = if maxspeed=70|80|90|100 then 0.3 else 0\n\nassign q =\n       if isbikeway then 0\n       else if highway=living_street then 0.1\n       else if istracklike then 0.1\n       else if motor_vehicle=no|agricultural|destination then 0.1\n       else if highway=residential then add 0.2 trafficadd\n       else if highway=service then 0.25\n       else if highway=pedestrian then 0.6\n       else if highway=unclassified then add add 0.4 trafficadd fastadd\n       else if highway=tertiary|tertiary_link then\n            add trafficadd ( if hascycletrack then 0.4 else if hascycleway then 0.7 else 1.2 )\n       else if highway=secondary|secondary_link then\n            add trafficadd ( if hascycletrack then 0.6 else if hascycleway then 1.2 else 2.0 )\n       else if highway=primary|primary_link then\n            add trafficadd ( if hascycletrack then 0.8 else if hascycleway then 1.8 else 3.5 )\n       else if highway=trunk|trunk_link then\n            ( if hascycletrack then 1.2 else if hascycleway then 4 else 8 )\n       else 1.0\n\nassign netpen =\n       if route_bicycle_rcn=yes then 0\n       else if any_cycleroute then 0.15\n       else 0.35\n\nassign rustpen = add q surfpen\nassign greenpen = add multiply gwr rustpen multiply gwk netpen\n\nassign turncost = if junction=roundabout then 0\n                  else if any_cycleroute then sub 90 multiply 50 knoop\n                  else 90\n\nassign initialclassifier = if route=ferry then 2 else 1\nassign initialcost = if route=ferry then 10000 else 0\n\nassign defaultaccess =\n       if access= then not motorroad=yes\n       else if access=private|no then false\n       else true\n\nassign bikeaccess =\n       if bicycle= then\n       (\n         if bicycle_road=yes then true\n         else if vehicle= then ( if highway=footway then false else defaultaccess )\n         else not vehicle=private|no\n       )\n       else not bicycle=private|no|dismount|use_sidepath\n\nassign footaccess =\n       if bicycle=dismount then true\n       else if foot= then defaultaccess\n       else not foot=private|no|use_sidepath\n\nassign accesspenalty =\n       if bikeaccess then 0\n       else if footaccess then 4\n       else if any_cycleroute then 15\n       else if bicycle=use_sidepath then 25\n       else 10000\n\nassign badoneway =\n       if reversedirection=yes then\n         if oneway:bicycle=yes then true\n         else if oneway= then junction=roundabout\n         else oneway=yes|true|1\n       else oneway=-1\n\nassign onewaypenalty =\n       if ( badoneway ) then\n       (\n         if ( or hascycleway cycleway=opposite|opposite_lane|opposite_track ) then 0\n         else if ( oneway:bicycle=no            ) then 0\n         else if ( not footaccess               ) then 100\n         else if ( junction=roundabout|circular ) then 60\n         else if ( highway=primary|primary_link ) then 50\n         else if ( highway=secondary|secondary_link ) then 30\n         else if ( highway=tertiary|tertiary_link ) then 20\n         else 4.0\n       )\n       else 0.0\n\nassign costfactor\n  if ( and highway= not route=ferry ) then 10000\n  else if ( highway=motorway|motorway_link          ) then 10000\n  else if ( highway=proposed|abandoned|construction ) then 10000\n  else min 9999\n  add max onewaypenalty accesspenalty\n  if ( highway=steps ) then 60\n  else if ( route=ferry ) then 5.67\n  else if ( highway=bridleway ) then add 3 greenpen\n  else add 1 add multiply 0.2 surfpen greenpen\n\nassign priorityclassifier =\n  if      ( highway=motorway                          ) then  30\n  else if ( highway=motorway_link                     ) then  29\n  else if ( highway=trunk                             ) then  28\n  else if ( highway=trunk_link                        ) then  27\n  else if ( highway=primary                           ) then  26\n  else if ( highway=primary_link                      ) then  25\n  else if ( highway=secondary                         ) then  24\n  else if ( highway=secondary_link                    ) then  23\n  else if ( highway=tertiary                          ) then  22\n  else if ( highway=tertiary_link                     ) then  21\n  else if ( highway=unclassified                      ) then  20\n  else if ( highway=residential|living_street         ) then  6\n  else if ( highway=service                           ) then  6\n  else if ( highway=cycleway                          ) then  6\n  else if ( or bicycle=designated bicycle_road=yes    ) then  6\n  else if ( highway=track                             ) then if tracktype=grade1 then 6 else 4\n  else if ( highway=bridleway|road|path|footway       ) then  4\n  else if ( highway=steps                             ) then  2\n  else if ( highway=pedestrian                        ) then  2\n  else 0\n\nassign dummyUsage = add smoothness= add segregated= add cycleway:left= cycleway:right=\n\n---context:node\n\nassign defaultaccess =\n       if ( access= ) then true\n       else if ( access=private|no ) then false\n       else true\n\nassign bikeaccess =\n       if nodeaccessgranted=yes then true\n       else if bicycle= then\n       (\n         if vehicle= then defaultaccess\n         else not vehicle=private|no\n       )\n       else not bicycle=private|no|dismount\n\nassign footaccess =\n       if bicycle=dismount then true\n       else if foot= then defaultaccess\n       else not foot=private|no\n\nassign initialcost =\n       if or highway=traffic_signals and highway=crossing crossing=traffic_signals then 20\n       else\n       if bikeaccess then 0\n       else ( if footaccess then 100 else 1000000 )\n";
@@ -276,7 +280,9 @@ let active = S.A ? 'B' : 'A';
 let route = null, altIdx = 0, profileCache = {};
 
 /* ---------- kaart ---------- */
-const map = L.map('map', {zoomControl: true, attributionControl: true}).setView([51.0, 4.4], 9);
+// draaien (leaflet-rotate) alleen tijdens Volg mij; zelf draaien met vingers of toetsen staat uit
+const map = L.map('map', {zoomControl: true, attributionControl: true, rotate: true, bearing: 0, rotateControl: false, touchRotate: false, shiftKeyRotate: false, compassBearing: false}).setView([51.0, 4.4], 9);
+const canRotate = typeof map.setBearing === 'function';
 if (innerWidth < 900) map.attributionControl.setPosition('topright');
 const layers = {
   'Fietskaart (CyclOSM)': L.tileLayer('https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', {maxZoom: 20, subdomains: 'abc', attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · CyclOSM'}),
@@ -298,9 +304,17 @@ const Compass = L.Control.extend({onAdd() {
     <g font-family="Barlow Condensed, Arial, sans-serif" font-weight="700" font-size="10" text-anchor="middle" fill="#15201b">
       <text x="32" y="9.5" fill="#cf2a1f">N</text><text x="57.5" y="35.5">O</text><text x="32" y="61">Z</text><text x="6.5" y="35.5">W</text></g></svg>`;
   L.DomEvent.disableClickPropagation(d);
+  L.DomEvent.on(d, 'click', () => toggleHeadUp());
   return d;
 }});
-new Compass({position: 'topright'}).addTo(map);
+const compassCtl = new Compass({position: 'topright'}).addTo(map);
+// bij elke draaiing: kompas en windpijlen bijwerken (de markers zelf blijven rechtop)
+map.on('rotate', () => {
+  const b = canRotate ? map.getBearing() : 0;
+  mapEl0.style.setProperty('--mb', b + 'deg');
+  const sv = compassCtl.getContainer().querySelector('svg'); if (sv) sv.style.transform = `rotate(${b}deg)`;
+});
+const mapEl0 = map.getContainer();
 map.on('baselayerchange', e => store.set('layer', e.name));
 const routeLayer = L.layerGroup().addTo(map), wxLayer = L.layerGroup().addTo(map), violLayer = L.layerGroup().addTo(map);
 const pinIcon = (t, c) => L.divIcon({className: '', html: `<div class="pin" style="background:${c}"><span>${t}</span></div>`, iconSize: [30, 30], iconAnchor: [15, 30]});
@@ -767,8 +781,8 @@ function bearingAt(s) {
   const x = Math.cos(route.lat[a] * r) * Math.sin(route.lat[b] * r) - Math.sin(route.lat[a] * r) * Math.cos(route.lat[b] * r) * Math.cos((route.lon[b] - route.lon[a]) * r);
   return (Math.atan2(y, x) / r + 360) % 360;
 }
-function arrowSvg(dir, col, size) { // pijl wijst waar de wind naartoe waait
-  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" style="transform:rotate(${(dir + 180) % 360}deg)"><path d="M12 2l6 9h-4v11h-4V11H6z" fill="${col}" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/></svg>`;
+function arrowSvg(dir, col, size, onMap) { // pijl wijst waar de wind naartoe waait; op de kaart + draaiing van de kaart
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" ${onMap ? `class="maparrow" style="--a:${(dir + 180) % 360}deg"` : `style="transform:rotate(${(dir + 180) % 360}deg)"`}><path d="M12 2l6 9h-4v11h-4V11H6z" fill="${col}" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/></svg>`;
 }
 // gekleurde weersymbolen (WMO-code), 24x24
 const WX = {
@@ -833,7 +847,7 @@ function renderWeather(rows) {
   wxLayer.clearLayers();
   rows.forEach(r => {
     const col = r.head > 5 ? '#cf2a1f' : r.head < -5 ? '#159447' : '#55636b';
-    const html = `<div class="wmark">${arrowSvg(r.wd, col, 30)}<span class="ws">${wxIcon(r.code, r.day, 26)}${Math.round(r.ws)}</span></div>`;
+    const html = `<div class="wmark">${arrowSvg(r.wd, col, 30, true)}<span class="ws">${wxIcon(r.code, r.day, 26)}${Math.round(r.ws)}</span></div>`;
     L.marker([r.lat, r.lon], {icon: L.divIcon({className: '', html, iconSize: [44, 54], iconAnchor: [-4, 27]}), interactive: true, keyboard: false})
       .bindPopup(`<b>km ${nf1.format(r.s / 1000)} · ${localTime(r.eta, r.off)}</b><br><span style="display:inline-flex;align-items:center;gap:4px">${wxIcon(r.code, r.day, 28)}${WMO(r.code)}, ${nf1.format(r.temp)} °C</span><br>Neerslag ${nf1.format(r.pr)} mm/u (kans ${r.prob ?? '–'} %)<br>Wind uit ${dirName(r.wd)} ${nf0.format(r.ws)} km/u, stoten ${nf0.format(r.gust)} km/u<br>${r.head > 5 ? 'Tegenwind' : r.head < -5 ? 'Meewind' : 'Zijwind'} ${nf0.format(Math.abs(r.head))} km/u`).addTo(wxLayer);
   });
@@ -1131,7 +1145,35 @@ function updateNav(lat, lon, acc) {
     else if (!onTimer || $('navStat').className === 'navstat') navStatus('', 'Op de route');
   } else if (!isOff) { offCount = 0; navStatus('', reliable ? 'Op de route' : 'GPS-signaal is onnauwkeurig'); }
 }
+/* rijrichting boven tijdens Volg mij */
+let headUp = store.get('headUp', true), lastHeading = null;
+function routeHeading() { // richting van de route vanaf je positie over de volgende ~80 m
+  if (!route || prog === null) return null;
+  const a = idxAt(prog), b = Math.min(route.lat.length - 1, idxAt(Math.min(route.total, prog + 80)) + 1);
+  if (b <= a) return null;
+  const r = Math.PI / 180, la1 = route.lat[a] * r, la2 = route.lat[b] * r, dl = (route.lon[b] - route.lon[a]) * r;
+  return (Math.atan2(Math.sin(dl) * Math.cos(la2), Math.cos(la1) * Math.sin(la2) - Math.sin(la1) * Math.cos(la2) * Math.cos(dl)) / r + 360) % 360;
+}
+function setMapBearing(b) {
+  if (!canRotate) return;
+  const cur = map.getBearing(), d = Math.abs(((b - cur) % 360 + 540) % 360 - 180);
+  if (d >= 6 || b === 0) map.setBearing(b);
+}
+function applyHeading(c) {
+  // op de route: richting van de route (stabiel); anders GPS-bewegingsrichting als je rijdt; stilstaan: niets veranderen
+  let h = (!isOff && offCount === 0) ? routeHeading() : null;
+  if (h === null && c && c.heading != null && !isNaN(c.heading) && (c.speed || 0) > 1.2) h = c.heading;
+  if (h !== null) lastHeading = h;
+  if (watchId !== null && headUp && lastHeading !== null) setMapBearing((360 - lastHeading) % 360);
+}
+function toggleHeadUp() {
+  if (watchId === null) { busy('Het kompas draait mee tijdens Volg mij'); setTimeout(() => busy(), 1800); return; }
+  headUp = !headUp; store.set('headUp', headUp);
+  if (headUp) applyHeading(null); else setMapBearing(0);
+  busy(headUp ? 'Rijrichting boven' : 'Noorden boven'); setTimeout(() => busy(), 1500);
+}
 function stopFollow() {
+  lastHeading = null; setMapBearing(0);
   if (watchId !== null) navigator.geolocation.clearWatch(watchId);
   watchId = null; prog = null; offCount = 0; isOff = false;
   if (meMarker) { map.removeLayer(meMarker); meMarker = null; }
@@ -1150,8 +1192,14 @@ $('follow').addEventListener('click', () => {
     const ll = [p.coords.latitude, p.coords.longitude];
     if (!meMarker) meMarker = L.marker(ll, {icon: L.divIcon({className: '', html: '<div class="me"></div>', iconSize: [18, 18], iconAnchor: [9, 9]}), interactive: false, zIndexOffset: 1000}).addTo(map);
     else meMarker.setLatLng(ll);
-    if (first) { map.setView(ll, Math.max(map.getZoom(), 16)); first = false; if (innerWidth < 900) closePanel(); } else if (!map.getBounds().pad(-0.2).contains(ll)) map.panTo(ll);
+    if (first) { map.setView(ll, Math.max(map.getZoom(), 16)); first = false; if (innerWidth < 900) closePanel(); }
     updateNav(ll[0], ll[1], p.coords.accuracy);
+    applyHeading(p.coords);
+    if (headUp && canRotate) {
+      // je positie op ongeveer twee derde van de hoogte, zodat je meer ziet van wat voor je ligt
+      const sz = map.getSize(), pt = map.latLngToContainerPoint(ll);
+      map.panBy([pt.x - sz.x / 2, pt.y - sz.y * 0.62], {animate: true});
+    } else if (!map.getBounds().pad(-0.2).contains(ll)) map.panTo(ll);
   }, err => {
     if (err && err.code === 1) { showErr('Geen toestemming voor je locatie. Sta locatie toe voor deze app in de instellingen van je gsm of browser.'); stopFollow(); }
     else navStatus('', 'GPS-signaal zoeken…'); // tijdelijk geen signaal (tunnel, binnen): blijven proberen

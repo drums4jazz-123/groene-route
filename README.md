@@ -12,3 +12,6 @@ en neerslag langs de route.
 
 Diensten: BRouter (routes), Open-Meteo (weer), Nominatim (adressen), OpenStreetMap, CyclOSM,
 OpenTopoMap en Waymarked Trails (kaarten).
+
+Externe bibliotheek in `lib/`: leaflet-rotate 0.2.8 (Raruto, GPL-3.0, licentie in `lib/leaflet-rotate-LICENSE.txt`),
+gebruikt om de kaart mee te laten draaien met de rijrichting tijdens "Volg mij".

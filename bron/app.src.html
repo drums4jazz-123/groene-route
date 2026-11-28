@@ -129,7 +129,7 @@ button.ok{background:var(--brand);border-color:var(--brand);color:#fff}
 .navstat{padding:6px 14px;font-weight:600;font-size:15px;background:var(--soft)}
 .navstat.off{background:var(--red);color:#fff;font-size:17px}
 .navstat.on{background:#159447;color:#fff}
-@media(min-width:900px){.navbar{left:calc(400px + (100vw - 400px)/2)}}
+@media(min-width:900px){.navbar{left:calc(400px + (100vw - 400px)/2);top:auto;bottom:28px}}
 @media(max-width:899px){.navbar{top:auto;bottom:calc(76px + env(safe-area-inset-bottom))}}
 .fab{position:fixed;right:12px;bottom:calc(150px + env(safe-area-inset-bottom));z-index:1000;height:52px;padding:0 18px 0 14px;border-radius:26px;background:var(--brand);color:#fff;border:2px solid #fff;box-shadow:0 3px 12px rgba(0,0,0,.4);display:flex;align-items:center;gap:8px;font:700 17px Barlow,sans-serif}
 .fab[aria-pressed=true]{background:#159447}
@@ -160,17 +160,18 @@ button.ok{background:var(--brand);border-color:var(--brand);color:#fff}
 .leaflet-popup-content{font:14px/1.4 Barlow,Arial,sans-serif;margin:10px 12px}
 .leaflet-popup-content b{font-weight:600}
 .leaflet-control-layers{font:14px Barlow,sans-serif}
-.livebox{width:158px;background:rgba(255,255,255,.95);color:#15201b;border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,.3);padding:8px 10px;font:14px/1.3 Barlow,Arial,sans-serif;margin-top:6px !important}
-.livebox[hidden]{display:none}
-.lb-wx{display:flex;align-items:center;gap:6px;font-weight:600}
-.lb-wx svg{flex:none}
-.lb-wind{display:flex;align-items:center;gap:4px;margin-top:2px;flex-wrap:wrap}
-.lb-sep{height:1px;background:#d8dfe9;margin:6px 0}
-.lb-k{font-size:12px;color:#5a6678}
-.lb-v{font:700 18px/1.15 "Barlow Condensed",Arial,sans-serif;display:flex;align-items:center;gap:5px}
-.lb-v i{display:inline-block;width:12px;height:12px;border-radius:3px;flex:none}
-.lb-sub{font-size:12.5px;color:#3b4a52}
-.lb-sub.warn{color:#cf2a1f;font-weight:600}
+.livebar{position:absolute;z-index:900;top:calc(8px + env(safe-area-inset-top));left:8px;right:8px;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(0,1fr);background:rgba(255,255,255,.95);color:#15201b;border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,.3);font:14px/1.25 Barlow,Arial,sans-serif;pointer-events:none;overflow:hidden}
+.livebar[hidden]{display:none}
+.lb-col{padding:6px 8px;min-width:0}
+.lb-col+.lb-col{border-left:1px solid #d8dfe9}
+.lb-l1{display:flex;align-items:center;gap:5px;font:700 17px/1.15 "Barlow Condensed",Arial,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lb-l1 svg{flex:none}
+.lb-l1 i{display:inline-block;width:11px;height:11px;border-radius:3px;flex:none}
+.lb-l2{display:flex;align-items:center;gap:3px;font-size:12.5px;color:#3b4a52;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;min-height:1.25em}
+.lb-l2.warn{color:#cf2a1f;font-weight:700}
+.lb-l2 .tag{font-size:11px;padding:0 4px}
+#map.following .leaflet-top{margin-top:calc(66px + env(safe-area-inset-top))}
+@media(min-width:900px){.livebar{left:auto;width:min(520px, calc(100vw - 440px))}}
 .compass{line-height:0;filter:drop-shadow(0 1px 3px rgba(0,0,0,.35));cursor:pointer}
 .compass svg{transition:transform .4s ease}
 .maparrow{transform:rotate(calc(var(--a) + var(--mb, 0deg)))}
@@ -319,16 +320,14 @@ const Compass = L.Control.extend({onAdd() {
   return d;
 }});
 const compassCtl = new Compass({position: 'topright'}).addTo(map);
-// infokaartje onder het kompas, alleen zichtbaar tijdens Volg mij
-const LiveBox = L.Control.extend({onAdd() {
-  const d = L.DomUtil.create('div', 'livebox'); d.id = 'liveBox'; d.hidden = true; d.setAttribute('aria-live', 'polite');
-  d.innerHTML = '<div class="lb-wx" id="lbWx">Weer laden…</div><div class="lb-wind" id="lbWind"></div>' +
-    '<div class="lb-sep"></div><div class="lb-k">Helling</div><div class="lb-v" id="lbSlope">–</div><div class="lb-sub" id="lbNext"></div>' +
-    '<div class="lb-sep"></div><div class="lb-k">Weg</div><div class="lb-v" id="lbRoad">–</div>';
-  L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
-  return d;
-}});
-new LiveBox({position: 'topright'}).addTo(map);
+// infobalk bovenaan de kaart, alleen zichtbaar tijdens Volg mij: weer | helling | weg naast elkaar
+{
+  const d = document.createElement('div'); d.className = 'livebar'; d.id = 'liveBox'; d.hidden = true; d.setAttribute('aria-live', 'polite');
+  d.innerHTML = '<div class="lb-col"><div class="lb-l1" id="lbWx">Weer…</div><div class="lb-l2" id="lbWind"></div></div>' +
+    '<div class="lb-col"><div class="lb-l1" id="lbSlope">–</div><div class="lb-l2" id="lbNext"></div></div>' +
+    '<div class="lb-col"><div class="lb-l1" id="lbRoad">–</div><div class="lb-l2" id="lbRoad2"></div></div>';
+  map.getContainer().appendChild(d);
+}
 // bij elke draaiing: kompas en windpijlen bijwerken (de markers zelf blijven rechtop)
 map.on('rotate', () => {
   const b = canRotate ? map.getBearing() : 0;
@@ -1168,8 +1167,8 @@ function updateNav(lat, lon, acc) {
 }
 /* infokaartje tijdens Volg mij: actueel weer, helling, wegtype */
 let liveWx = null, liveWxAt = null, liveWxTimer = null, livePos = null;
-function startLive() { $('liveBox').hidden = false; $('lbWx').textContent = 'Weer laden…'; $('lbWind').innerHTML = ''; liveWx = null; liveWxAt = null; clearInterval(liveWxTimer); liveWxTimer = setInterval(() => { if (livePos) fetchLiveWx(livePos[0], livePos[1]); }, 10 * 60000); }
-function stopLive() { $('liveBox').hidden = true; clearInterval(liveWxTimer); liveWxTimer = null; livePos = null; }
+function startLive() { $('liveBox').hidden = false; map.getContainer().classList.add('following'); $('lbWx').textContent = 'Weer…'; $('lbWind').innerHTML = ''; liveWx = null; liveWxAt = null; clearInterval(liveWxTimer); liveWxTimer = setInterval(() => { if (livePos) fetchLiveWx(livePos[0], livePos[1]); }, 10 * 60000); }
+function stopLive() { $('liveBox').hidden = true; map.getContainer().classList.remove('following'); clearInterval(liveWxTimer); liveWxTimer = null; livePos = null; }
 async function fetchLiveWx(lat, lon) {
   liveWxAt = [lat, lon, Date.now()];
   try {
@@ -1180,13 +1179,14 @@ async function fetchLiveWx(lat, lon) {
 }
 function renderLiveWx() {
   const c = liveWx; if (!c) return;
-  $('lbWx').innerHTML = `${wxIcon(c.weather_code, c.is_day !== 0, 30)}<span>${esc(nf0.format(c.temperature_2m))} °C${c.precipitation > 0 ? ` · ${esc(nf1.format(c.precipitation))} mm` : ''}<br><span style="font-weight:400;font-size:12.5px">${esc(WMO(c.weather_code))}</span></span>`;
+  $('lbWx').innerHTML = `${wxIcon(c.weather_code, c.is_day !== 0, 24)}<span>${esc(nf0.format(c.temperature_2m))} °C</span>${c.precipitation > 0 ? `<span style="font:600 13px Barlow,Arial,sans-serif;color:#2a6fd6">${esc(nf1.format(c.precipitation))} mm</span>` : ''}`;
+  $('lbWx').title = WMO(c.weather_code);
   let rel = '';
   if (lastHeading !== null) {
     const head = c.wind_speed_10m * Math.cos((c.wind_direction_10m - lastHeading) * Math.PI / 180);
     rel = head > 5 ? '<span class="tag h">tegen</span>' : head < -5 ? '<span class="tag t">mee</span>' : '<span class="tag c">zij</span>';
   }
-  $('lbWind').innerHTML = `${arrowSvg(c.wind_direction_10m, '#55636b', 18, true)}<span>${esc(nf0.format(c.wind_speed_10m))} km/u</span>${rel}<span style="width:100%;font-size:12px;color:#5a6678">uit ${esc(dirName(c.wind_direction_10m))}, stoten ${esc(nf0.format(c.wind_gusts_10m))}</span>`;
+  $('lbWind').innerHTML = `${arrowSvg(c.wind_direction_10m, '#55636b', 15, true)}<span>${esc(nf0.format(c.wind_speed_10m))} km/u</span>${rel}`;
 }
 function updateLive(lat, lon) {
   livePos = [lat, lon];
@@ -1195,8 +1195,8 @@ function updateLive(lat, lon) {
   else renderLiveWx();
   const onRoute = route && prog !== null && !isOff;
   if (!onRoute) {
-    $('lbSlope').textContent = '–'; $('lbNext').textContent = ''; $('lbNext').className = 'lb-sub';
-    $('lbRoad').textContent = route ? 'Naast de route' : 'Geen route';
+    $('lbSlope').textContent = 'Helling –'; $('lbNext').textContent = ''; $('lbNext').className = 'lb-l2';
+    $('lbRoad').textContent = route ? 'Naast route' : 'Geen route'; $('lbRoad2').textContent = '';
     return;
   }
   const P = route.prof, k = Math.min(P.g.length - 1, Math.max(0, Math.round(prog / STEP))), g = P.g[k];
@@ -1206,18 +1206,18 @@ function updateLive(lat, lon) {
   let up = 0, dn = 0;
   for (let q = k + 1; q <= Math.min(P.g.length - 1, k + 25); q++) { up = Math.max(up, P.g[q]); dn = Math.min(dn, P.g[q]); }
   const upL = S.up >= 20 ? Infinity : S.up, dnL = S.down >= 20 ? Infinity : S.down;
-  let nx = '', warn = false;
+  let nx, warn = false;
   if (up >= 2 || dn <= -2) {
     const useUp = up >= -dn, v = useUp ? up : -dn;
-    nx = `Komende 500 m: tot ${nf1.format(v)} % ${useUp ? 'klimmen' : 'dalen'}`;
+    nx = `500 m: ${nf1.format(v)} % ${useUp ? '↑' : '↓'}`;
     warn = useUp ? up > upL : -dn > dnL;
-  } else nx = 'Komende 500 m: vlak';
-  $('lbNext').textContent = nx; $('lbNext').className = 'lb-sub' + (warn ? ' warn' : '');
+  } else nx = '500 m: vlak';
+  $('lbNext').textContent = nx; $('lbNext').className = 'lb-l2' + (warn ? ' warn' : '');
   const c = route.cls[idxAt(prog)] || {cat: 'luw'};
-  const extra = [c.net === 'kp' ? 'knooppunt' : c.net ? 'fietsnetwerk' : '', c.rough ? 'onverhard' : '', c.cobble ? 'kasseien' : ''].filter(Boolean).join(' · ');
-  $('lbRoad').innerHTML = `<i style="background:${CAT[c.cat][1]}"></i>${esc(CAT[c.cat][0])}`;
-  if (extra) $('lbRoad').insertAdjacentHTML('beforeend', `<span style="font:400 12.5px Barlow,Arial,sans-serif;color:#3b4a52;width:100%;display:block"></span>`), $('lbRoad').lastChild.textContent = extra;
-  $('lbRoad').style.flexWrap = 'wrap';
+  const short = {fiets: 'Fietspad', luw: 'Autoluw', gemengd: 'Gemengd', druk: 'Druk'};
+  $('lbRoad').innerHTML = `<i style="background:${CAT[c.cat][1]}"></i>${esc(short[c.cat])}`;
+  $('lbRoad').title = CAT[c.cat][0];
+  $('lbRoad2').textContent = [c.net === 'kp' ? 'knooppunt' : c.net ? 'fietsnetwerk' : '', c.rough ? 'onverhard' : '', c.cobble ? 'kasseien' : ''].filter(Boolean).join(' · ');
 }
 
 /* rijrichting boven tijdens Volg mij */

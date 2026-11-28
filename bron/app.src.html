@@ -209,8 +209,6 @@ button.ok{background:var(--brand);border-color:var(--brand);color:#fff}
         <div id="saveBox" hidden><label class="l" for="saveName">Naam van de route</label><div class="pt"><input id="saveName" type="text" maxlength="80" autocomplete="off" enterkeyhint="done"><button id="saveOk" class="ok">Bewaar</button></div></div>
         <div id="saveMsg"></div>
         <div id="savedList" style="margin-top:10px"></div>
-        <div class="row" style="margin-top:12px"><button id="routeExport">Back-up routes</button><button id="routeImportBtn">Terugzetten</button><input type="file" id="routeImport" accept=".json,application/json" hidden></div>
-        <p class="hint" id="routeMsg" aria-live="polite">De routes staan alleen op dit toestel. Maak af en toe een back-up.</p>
       </section>
       <section class="sec" id="resSec" hidden>
         <div class="row" style="justify-content:space-between"><h2 style="margin:0">Route</h2><div class="row"><button id="alt" title="Toon een alternatieve route">Alternatief <span id="altN"></span></button><button id="gpx">GPX</button></div></div>
@@ -235,8 +233,7 @@ button.ok{background:var(--brand);border-color:var(--brand);color:#fff}
         <div class="calstats" id="calStats"></div>
         <label class="l" for="calKm">Afstand woon-werk, heen en terug (km)</label>
         <input type="number" id="calKm" min="0" max="300" step="0.5" inputmode="decimal" class="calkm" placeholder="bv. 24">
-        <div class="row" style="margin-top:12px"><button id="calExport">Back-up fietsdagen</button><button id="calImportBtn">Terugzetten</button><input type="file" id="calImport" accept=".json,application/json" hidden></div>
-        <p class="hint" id="calMsg" aria-live="polite">De fietsdagen staan alleen op dit toestel. Maak af en toe een back-up, dan ben je ze niet kwijt als je de browsergegevens wist of van gsm wisselt.</p>
+        <p class="hint" style="margin-top:10px">De aangeduide dagen worden automatisch bewaard op dit toestel.</p>
       </section>
       <section class="sec">
         <div class="row"><button id="follow">Volg mijn positie</button></div>
@@ -1036,55 +1033,6 @@ $('calPrev').addEventListener('click', () => { if (--calM < 0) { calM = 11; calY
 $('calNext').addEventListener('click', () => { if (++calM > 11) { calM = 0; calY++; } renderCal(); });
 $('calKm').value = C.km ?? '';
 $('calKm').addEventListener('change', () => { const v = parseFloat(String($('calKm').value).replace(',', '.')); C.km = v > 0 ? Math.min(300, v) : null; $('calKm').value = C.km ?? ''; saveCal(); renderCalStats(); });
-// gemeenschappelijk: bestand downloaden en bestand inlezen
-function downloadJson(obj, base) {
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(obj)], {type: 'application/json'}));
-  const t = new Date(); a.download = `${base}-${dkey(t.getFullYear(), t.getMonth(), t.getDate())}.json`; document.body.appendChild(a); a.click();
-  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
-}
-// back-up fietsdagen (alleen de kalender)
-$('calExport').addEventListener('click', () => {
-  downloadJson({app: 'Groene Route', type: 'woon-werk', km: C.km, days: [...C.days].sort()}, 'woon-werk');
-  $('calMsg').textContent = `Back-up gemaakt met ${C.days.size} ${C.days.size === 1 ? 'fietsdag' : 'fietsdagen'}. Je vindt het bestand bij je downloads.`;
-});
-$('calImportBtn').addEventListener('click', () => $('calImport').click());
-$('calImport').addEventListener('change', async () => {
-  const f = $('calImport').files[0]; if (!f) return;
-  try {
-    const v = JSON.parse(await f.text());
-    if (!v || !Array.isArray(v.days)) throw new Error();
-    let n = 0; v.days.forEach(d => { if (/^\d{4}-\d\d-\d\d$/.test(d) && !C.days.has(d)) { C.days.add(d); n++; } });
-    if (typeof v.km === 'number' && !C.km) { C.km = v.km; $('calKm').value = C.km; }
-    saveCal(); renderCal();
-    $('calMsg').textContent = n ? `Back-up teruggezet: ${n} ${n === 1 ? 'fietsdag' : 'fietsdagen'} toegevoegd. Wat al aangeduid was, blijft behouden.` : 'Deze back-up bevat geen nieuwe fietsdagen: alles stond er al.';
-  } catch (e) { $('calMsg').textContent = 'Dit bestand is geen back-up van de fietsdagen.'; }
-  $('calImport').value = '';
-});
-// back-up bewaarde routes (alleen de routes)
-$('routeExport').addEventListener('click', () => {
-  const routes = loadRoutes();
-  if (!routes.length) { $('routeMsg').textContent = 'Er zijn nog geen bewaarde routes om een back-up van te maken.'; return; }
-  downloadJson({app: 'Groene Route', type: 'routes', version: 1, routes}, 'routes');
-  $('routeMsg').textContent = `Back-up gemaakt met ${routes.length} ${routes.length === 1 ? 'route' : 'routes'}. Je vindt het bestand bij je downloads.`;
-});
-$('routeImportBtn').addEventListener('click', () => $('routeImport').click());
-$('routeImport').addEventListener('change', async () => {
-  const f = $('routeImport').files[0]; if (!f) return;
-  try {
-    const v = JSON.parse(await f.text());
-    if (!v || !Array.isArray(v.routes)) throw new Error();
-    const ok = r => r && typeof r.id === 'string' && typeof r.name === 'string' && r.A && r.B && isFinite(r.A.lat) && isFinite(r.B.lat) && r.gj && Array.isArray(r.gj.c) && r.gj.c.length > 1 && Array.isArray(r.gj.m);
-    const list = loadRoutes(), have = new Set(list.map(r => r.id));
-    const add = v.routes.filter(r => ok(r) && !have.has(r.id));
-    if (!add.length) { $('routeMsg').textContent = 'Deze back-up bevat geen nieuwe routes: alles stond er al.'; }
-    else {
-      const merged = [...list, ...add].sort((a, b) => String(b.saved).localeCompare(String(a.saved)));
-      if (storeRoutes(merged)) { renderSaved(); $('routeMsg').textContent = `Back-up teruggezet: ${add.length} ${add.length === 1 ? 'route' : 'routes'} toegevoegd. Bestaande routes blijven behouden.`; }
-      else $('routeMsg').textContent = 'De routes passen niet meer in het geheugen. Wis eerst enkele bewaarde routes.';
-    }
-  } catch (e) { $('routeMsg').textContent = 'Dit bestand is geen back-up van bewaarde routes.'; }
-  $('routeImport').value = '';
-});
 renderCal();
 
 /* ---------- paneel (gsm) ---------- */

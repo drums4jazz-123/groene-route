@@ -204,14 +204,16 @@ button.ok{background:var(--brand);border-color:var(--brand);color:#fff}
       </section>
       <section class="sec" id="savedSec">
         <h2>Bewaarde routes</h2>
-        <div id="savedList"></div>
+        <button class="ok" id="saveBtn2" disabled>Huidige route bewaren</button>
+        <p class="hint" id="saveHint">Bereken eerst een route; daarna kun je ze hier bewaren.</p>
+        <div id="saveBox" hidden><label class="l" for="saveName">Naam van de route</label><div class="pt"><input id="saveName" type="text" maxlength="80" autocomplete="off" enterkeyhint="done"><button id="saveOk" class="ok">Bewaar</button></div></div>
+        <div id="saveMsg"></div>
+        <div id="savedList" style="margin-top:10px"></div>
         <div class="row" style="margin-top:12px"><button id="routeExport">Back-up routes</button><button id="routeImportBtn">Terugzetten</button><input type="file" id="routeImport" accept=".json,application/json" hidden></div>
         <p class="hint" id="routeMsg" aria-live="polite">De routes staan alleen op dit toestel. Maak af en toe een back-up.</p>
       </section>
       <section class="sec" id="resSec" hidden>
         <div class="row" style="justify-content:space-between"><h2 style="margin:0">Route</h2><div class="row"><button id="alt" title="Toon een alternatieve route">Alternatief <span id="altN"></span></button><button id="gpx">GPX</button><button id="saveBtn">Bewaren</button></div></div>
-        <div id="saveBox" hidden><label class="l" for="saveName">Naam van de route</label><div class="pt"><input id="saveName" type="text" maxlength="80" autocomplete="off" enterkeyhint="done"><button id="saveOk" class="ok">Bewaar</button></div></div>
-        <div id="saveMsg"></div>
         <div class="figs" style="margin-top:10px" id="figs"></div>
         <div class="bars" id="bars"></div>
         <div class="chips" role="group" aria-label="Kleur van de route"><button id="cmType" aria-pressed="true">Kleur: wegtype</button><button id="cmSlope" aria-pressed="false">Kleur: helling</button></div>
@@ -922,11 +924,23 @@ function routeShares(R) {
   let rust = 0, kp = 0; R.segs.forEach(s => { const l = s.to - s.from; if (s.cat === 'fiets' || s.cat === 'luw') rust += l; if (s.net === 'kp') kp += l; });
   return {rust: Math.round(rust / (R.total || 1) * 100), kp: Math.round(kp / (R.total || 1) * 100)};
 }
-function resetSave() { $('saveBox').hidden = true; $('saveMsg').innerHTML = ''; $('saveBtn').textContent = 'Bewaren'; $('saveBtn').disabled = false; }
+function saveState(state) { // 'none' = geen route, 'open' = nog niet bewaard, 'done' = bewaard
+  $('saveBtn').textContent = state === 'done' ? 'Bewaard' : 'Bewaren'; $('saveBtn').disabled = state !== 'open';
+  $('saveBtn2').textContent = state === 'done' ? 'Deze route is bewaard' : 'Huidige route bewaren'; $('saveBtn2').disabled = state !== 'open';
+  $('saveHint').hidden = state !== 'none';
+}
+function resetSave() { $('saveBox').hidden = true; $('saveMsg').innerHTML = ''; saveState(route ? 'open' : 'none'); }
+function openSaveBox() {
+  if (!route) return;
+  $('saveBox').hidden = false; $('saveMsg').innerHTML = '';
+  $('saveName').value = `${S.A.label} → ${S.B.label}`.slice(0, 80);
+  $('savedSec').scrollIntoView({behavior: 'smooth', block: 'start'});
+  $('saveName').focus(); $('saveName').select();
+}
+$('saveBtn2').addEventListener('click', () => { $('saveBox').hidden ? openSaveBox() : ($('saveBox').hidden = true); });
 $('saveBtn').addEventListener('click', () => {
   if (!route) return;
-  $('saveBox').hidden = !$('saveBox').hidden;
-  if (!$('saveBox').hidden) { $('saveName').value = `${S.A.label} → ${S.B.label}`.slice(0, 80); $('saveName').focus(); $('saveName').select(); }
+  openSaveBox();
 });
 function doSave() {
   if (!route || !route.gj) return;
@@ -937,7 +951,7 @@ function doSave() {
   list.unshift(item);
   if (!storeRoutes(list)) { $('saveMsg').innerHTML = '<div class="msg">Het geheugen van de app is vol. Wis eerst een of meer bewaarde routes.</div>'; return; }
   $('saveBox').hidden = true; $('saveName').blur();
-  $('saveBtn').textContent = 'Bewaard'; $('saveBtn').disabled = true;
+  saveState('done');
   $('saveMsg').innerHTML = `<div class="msg info">Route bewaard als "${esc(item.name)}".</div>`;
   renderSaved();
 }
@@ -946,7 +960,7 @@ $('saveName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.prev
 const fmtDate = iso => { const d = new Date(iso); return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`; };
 function renderSaved() {
   const list = loadRoutes(), box = $('savedList');
-  if (!list.length) { box.innerHTML = '<p class="hint" style="margin:0">Nog geen bewaarde routes. Bereken een route en tik op <b>Bewaren</b>.</p>'; return; }
+  if (!list.length) { box.innerHTML = '<p class="hint" style="margin:0">Nog geen bewaarde routes.</p>'; return; }
   box.innerHTML = '<ul class="saved">' + list.map(r => `<li><div class="nm">${esc(r.name)}</div>
     <div class="sub">${esc(nf1.format(r.km))} km · ${esc(r.rust)} % rustig · ${esc(r.kp)} % knp · ${esc(nf0.format(r.asc || 0))} m stijgen · bewaard ${esc(fmtDate(r.saved))}</div>
     <div class="row"><button class="ok" data-load="${esc(r.id)}">Ophalen</button><button class="del" data-del="${esc(r.id)}">Wissen</button></div></li>`).join('') + '</ul>';
@@ -972,7 +986,7 @@ function openSaved(id) {
     altIdx = 0; $('altN').textContent = '';
     route = parseRoute(gj); route.used = r.used; route.gj = gj; prog = null; offCount = 0; isOff = false;
     drawRoute(); analyseSlopes(); renderStats(); resetSave();
-    $('saveBtn').textContent = 'Bewaard'; $('saveBtn').disabled = true;
+    saveState('done');
     $('resSec').hidden = false;
     // vertrektijd in het verleden? dan vanaf nu, zodat het weer klopt
     const dep = $('dep').value ? new Date($('dep').value) : null;

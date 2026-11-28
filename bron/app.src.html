@@ -91,6 +91,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--brand)}
 .wx td.n{text-align:right}
 .wxsum{margin:0 0 10px}
 .wind{display:inline-flex;align-items:center;gap:4px}
+.wxc{display:inline-flex;align-items:center;gap:5px}.wxc svg{flex:none}
 .tag{display:inline-block;font-size:12px;padding:1px 6px;border-radius:5px;font-weight:600}
 .tag.h{background:#fde2df;color:#9b1c13}.tag.t{background:#dcf3e4;color:#145c30}.tag.c{background:#e9eef0;color:#3b4a52}
 .foot{font-size:13px;color:var(--muted)}
@@ -101,7 +102,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--brand)}
 .pin{width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.4);display:grid;place-items:center}
 .pin span{transform:rotate(45deg);color:#fff;font:700 14px "Barlow Condensed",Arial,sans-serif}
 .wmark{display:flex;flex-direction:column;align-items:center;gap:1px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))}
-.wmark .ws{font:700 12px/1 Barlow,Arial,sans-serif;background:#fff;color:#111;border-radius:4px;padding:1px 3px}
+.wmark .ws{font:700 12px/1 Barlow,Arial,sans-serif;background:#fff;color:#111;border-radius:5px;padding:1px 4px 1px 2px;display:inline-flex;align-items:center;gap:2px}
 .vmark{width:22px;height:22px;border-radius:50%;background:var(--red);color:#fff;border:2px solid #fff;display:grid;place-items:center;font:700 14px Arial,sans-serif;box-shadow:0 1px 4px rgba(0,0,0,.4)}
 .me{width:18px;height:18px;border-radius:50%;background:var(--blue);border:3px solid #fff;box-shadow:0 0 0 6px rgba(36,87,214,.25)}
 .leaflet-popup-content{font:14px/1.4 Barlow,Arial,sans-serif;margin:10px 12px}
@@ -562,9 +563,31 @@ function bearingAt(s) {
 function arrowSvg(dir, col, size) { // pijl wijst waar de wind naartoe waait
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" style="transform:rotate(${(dir + 180) % 360}deg)"><path d="M12 2l6 9h-4v11h-4V11H6z" fill="${col}" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/></svg>`;
 }
-function precipSvg(snow) {
-  return snow ? '<svg width="16" height="16" viewBox="0 0 24 24"><path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7" stroke="#2a6fd6" stroke-width="2.4" stroke-linecap="round"/></svg>'
-              : '<svg width="14" height="16" viewBox="0 0 20 24"><path d="M10 2C10 2 3 11 3 15.5a7 7 0 0014 0C17 11 10 2 10 2z" fill="#2a6fd6" stroke="#fff" stroke-width="1.5"/></svg>';
+// gekleurde weersymbolen (WMO-code), 24x24
+const WX = {
+  sun: (x, y, k) => `<g transform="translate(${x} ${y}) scale(${k})"><g stroke="#f5a900" stroke-width="1.8" stroke-linecap="round">${[0,45,90,135,180,225,270,315].map(a => `<line x1="0" y1="-7.2" x2="0" y2="-9.6" transform="rotate(${a})"/>`).join('')}</g><circle r="4.8" fill="#ffc21a" stroke="#f5a900" stroke-width="1"/></g>`,
+  moon: (x, y, k) => `<g transform="translate(${x} ${y}) scale(${k})"><path d="M2.5-7.5a7.5 7.5 0 1 0 5 12.6A6 6 0 0 1 2.5-7.5z" fill="#f4d36b" stroke="#c9a53a" stroke-width="1"/></g>`,
+  cloud: (x, y, k, c) => `<g transform="translate(${x} ${y}) scale(${k})"><g fill="${c === 'dark' ? '#5f6d7e' : c === 'mid' ? '#9aa7b6' : '#dfe6ee'}" stroke="${c === 'dark' ? '#46525f' : c === 'mid' ? '#7a8796' : '#9aa7b6'}" stroke-width="1"><path d="M6.5 18h11a4 4 0 0 0 .4-7.98A5.6 5.6 0 0 0 7.2 9.6 4.2 4.2 0 0 0 6.5 18z"/></g></g>`,
+  drops: (n, col, only) => [[8, 0], [12, 1], [16, 0]].slice(0, n).filter((_, i) => !only || only.includes(i)).map(([x, o]) => `<line x1="${x + 1}" y1="${18.5 + o}" x2="${x - .3}" y2="${21.8 + o}" stroke="${col || '#2a6fd6'}" stroke-width="1.9" stroke-linecap="round"/>`).join(''),
+  flakes: (n, only) => [[8, 20.2], [12.5, 21.6], [17, 20.2]].slice(0, n).filter((_, i) => !only || only.includes(i)).map(([x, y]) => `<g stroke="#3d8be0" stroke-width="1.3" stroke-linecap="round"><line x1="${x - 1.7}" y1="${y}" x2="${x + 1.7}" y2="${y}"/><line x1="${x - .85}" y1="${y - 1.5}" x2="${x + .85}" y2="${y + 1.5}"/><line x1="${x - .85}" y1="${y + 1.5}" x2="${x + .85}" y2="${y - 1.5}"/></g>`).join(''),
+  bolt: () => '<path d="M12.6 15.2l-2.6 4.3h2.3l-1.4 4 4.2-5.4h-2.4l1.6-2.9z" fill="#ffc21a" stroke="#d99a00" stroke-width=".7" stroke-linejoin="round"/>',
+  fog: () => '<g stroke="#9aa7b6" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="19" x2="20" y2="19"/><line x1="6" y1="22" x2="18" y2="22"/></g>'
+};
+function wxIcon(code, day, size) {
+  const c = +code, sky = (x, y, k) => day ? WX.sun(x, y, k) : WX.moon(x, y, k);
+  let g;
+  if (c === 0) g = sky(12, 12, 1);
+  else if (c <= 2) g = sky(8.5, 8.5, .72) + WX.cloud(1.5, 2, .95, 'light');
+  else if (c === 3) g = WX.cloud(0, 0, 1, 'mid');
+  else if (c <= 48) g = WX.cloud(0, -3, 1, 'mid') + WX.fog();
+  else if (c <= 55) g = WX.cloud(0, -3, 1, 'mid') + WX.drops(2, '#5b95e0');
+  else if (c <= 57 || c === 66 || c === 67) g = WX.cloud(0, -3, 1, 'mid') + WX.drops(2, '#5fb8e6') + WX.flakes(3, [2]);
+  else if (c <= 65) g = WX.cloud(0, -3, 1, 'dark') + WX.drops(3);
+  else if (c <= 77) g = WX.cloud(0, -3, 1, 'mid') + WX.flakes(3);
+  else if (c <= 82) g = sky(7, 6, .6) + WX.cloud(1, -2, .95, 'mid') + WX.drops(3);
+  else if (c <= 86) g = sky(7, 6, .6) + WX.cloud(1, -2, .95, 'mid') + WX.flakes(3);
+  else g = WX.cloud(0, -3, 1, 'dark') + WX.drops(3, null, [0, 2]) + WX.bolt();
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" role="img" aria-label="${WMO(c)}">${g}</svg>`;
 }
 let wxToken = 0;
 async function loadWeather() {
@@ -578,7 +601,7 @@ async function loadWeather() {
   if (lastEta > now + 15.5 * 864e5) { $('wxBody').innerHTML = '<p class="hint">Er is nog geen voorspelling: dat kan tot 16 dagen vooruit.</p>'; return; }
   const days = Math.min(16, Math.max(1, Math.ceil((lastEta - now) / 864e5) + 1)), past = +dep < now ? Math.min(3, Math.ceil((now - dep) / 864e5) + 1) : 0;
   const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + pts.map(p => p.lat.toFixed(4)).join(',') + '&longitude=' + pts.map(p => p.lon.toFixed(4)).join(',') +
-    '&hourly=temperature_2m,precipitation,precipitation_probability,snowfall,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m&timeformat=unixtime&timezone=auto' +
+    '&hourly=temperature_2m,precipitation,precipitation_probability,snowfall,weather_code,is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m&timeformat=unixtime&timezone=auto' +
     `&forecast_days=${days}` + (past ? `&past_days=${past}` : '');
   try {
     let res = await (await fetch(url)).json(); if (token !== wxToken) return;
@@ -588,7 +611,7 @@ async function loadWeather() {
       const H = res[k].hourly, t = +p.eta / 1000; let bi = 0, bd = Infinity;
       H.time.forEach((x, i) => { const dd = Math.abs(x - t); if (dd < bd) { bd = dd; bi = i; } });
       const ws = H.wind_speed_10m[bi], wd = H.wind_direction_10m[bi], br = bearingAt(p.s), ang = (wd - br) * Math.PI / 180;
-      return {...p, off: res[k].utc_offset_seconds, temp: H.temperature_2m[bi], pr: H.precipitation[bi] || 0, prob: H.precipitation_probability[bi], snow: (H.snowfall[bi] || 0) > 0, code: H.weather_code[bi], ws, wd, gust: H.wind_gusts_10m[bi], head: ws * Math.cos(ang), cross: Math.abs(ws * Math.sin(ang))};
+      return {...p, off: res[k].utc_offset_seconds, temp: H.temperature_2m[bi], pr: H.precipitation[bi] || 0, prob: H.precipitation_probability[bi], snow: (H.snowfall[bi] || 0) > 0, code: H.weather_code[bi], day: H.is_day ? H.is_day[bi] !== 0 : true, ws, wd, gust: H.wind_gusts_10m[bi], head: ws * Math.cos(ang), cross: Math.abs(ws * Math.sin(ang))};
     });
     renderWeather(rows);
   } catch (e) {
@@ -600,10 +623,10 @@ const windTag = r => r.head > 5 ? '<span class="tag h">tegen</span>' : r.head < 
 function renderWeather(rows) {
   wxLayer.clearLayers();
   rows.forEach(r => {
-    const col = r.head > 5 ? '#cf2a1f' : r.head < -5 ? '#159447' : '#55636b', wet = r.pr >= 0.1 || r.prob >= 50;
-    const html = `<div class="wmark">${arrowSvg(r.wd, col, 30)}<span class="ws">${Math.round(r.ws)}${wet ? ' ' : ''}${wet ? precipSvg(r.snow) : ''}</span></div>`;
-    L.marker([r.lat, r.lon], {icon: L.divIcon({className: '', html, iconSize: [40, 50], iconAnchor: [-4, 25]}), interactive: true, keyboard: false})
-      .bindPopup(`<b>km ${nf1.format(r.s / 1000)} · ${localTime(r.eta, r.off)}</b><br>${WMO(r.code)}, ${nf1.format(r.temp)} °C<br>Neerslag ${nf1.format(r.pr)} mm/u (kans ${r.prob ?? '–'} %)<br>Wind uit ${dirName(r.wd)} ${nf0.format(r.ws)} km/u, stoten ${nf0.format(r.gust)} km/u<br>${r.head > 5 ? 'Tegenwind' : r.head < -5 ? 'Meewind' : 'Zijwind'} ${nf0.format(Math.abs(r.head))} km/u`).addTo(wxLayer);
+    const col = r.head > 5 ? '#cf2a1f' : r.head < -5 ? '#159447' : '#55636b';
+    const html = `<div class="wmark">${arrowSvg(r.wd, col, 30)}<span class="ws">${wxIcon(r.code, r.day, 26)}${Math.round(r.ws)}</span></div>`;
+    L.marker([r.lat, r.lon], {icon: L.divIcon({className: '', html, iconSize: [44, 54], iconAnchor: [-4, 27]}), interactive: true, keyboard: false})
+      .bindPopup(`<b>km ${nf1.format(r.s / 1000)} · ${localTime(r.eta, r.off)}</b><br><span style="display:inline-flex;align-items:center;gap:4px">${wxIcon(r.code, r.day, 28)}${WMO(r.code)}, ${nf1.format(r.temp)} °C</span><br>Neerslag ${nf1.format(r.pr)} mm/u (kans ${r.prob ?? '–'} %)<br>Wind uit ${dirName(r.wd)} ${nf0.format(r.ws)} km/u, stoten ${nf0.format(r.gust)} km/u<br>${r.head > 5 ? 'Tegenwind' : r.head < -5 ? 'Meewind' : 'Zijwind'} ${nf0.format(Math.abs(r.head))} km/u`).addTo(wxLayer);
   });
   const avgHead = rows.reduce((a, r) => a + r.head, 0) / rows.length, maxProb = Math.max(...rows.map(r => r.prob || 0)), sumPr = rows.reduce((a, r) => a + r.pr, 0), snow = rows.some(r => r.snow);
   const maxG = Math.max(...rows.map(r => r.gust)), tMin = Math.min(...rows.map(r => r.temp)), tMax = Math.max(...rows.map(r => r.temp));
@@ -611,7 +634,7 @@ function renderWeather(rows) {
   const rainS = snow ? '<b>sneeuw</b> mogelijk' : maxProb >= 60 || sumPr > 1 ? `<b>regen waarschijnlijk</b> (kans tot ${maxProb} %)` : maxProb >= 30 ? `kans op een bui tot ${maxProb} %` : 'waarschijnlijk droog';
   $('wxBody').innerHTML = `<p class="wxsum">Onderweg ${windS}, ${rainS}. ${Math.round(tMax) - Math.round(tMin) >= 1 ? nf0.format(tMin) + ' tot ' + nf0.format(tMax) : nf0.format(tMin)} °C, windstoten tot ${nf0.format(maxG)} km/u.</p>
   <div style="overflow-x:auto"><table class="wx"><thead><tr><th>km</th><th>uur</th><th>weer</th><th class="n">°C</th><th class="n">mm</th><th>wind</th></tr></thead><tbody>` +
-    rows.map(r => `<tr><td>${nf0.format(r.s / 1000)}</td><td>${localTime(r.eta, r.off)}</td><td>${WMO(r.code)}</td><td class="n">${nf0.format(r.temp)}</td><td class="n">${r.pr ? nf1.format(r.pr) : '0'}</td><td><span class="wind">${arrowSvg(r.wd, '#55636b', 16)}${nf0.format(r.ws)} ${windTag(r)}</span></td></tr>`).join('') +
+    rows.map(r => `<tr><td>${nf0.format(r.s / 1000)}</td><td>${localTime(r.eta, r.off)}</td><td><span class="wxc">${wxIcon(r.code, r.day, 24)}${WMO(r.code)}</span></td><td class="n">${nf0.format(r.temp)}</td><td class="n">${r.pr ? nf1.format(r.pr) : '0'}</td><td><span class="wind">${arrowSvg(r.wd, '#55636b', 16)}${nf0.format(r.ws)} ${windTag(r)}</span></td></tr>`).join('') +
     `</tbody></table></div><p class="hint">Uren volgen uit je vertrektijd en gemiddelde snelheid. Pijlen tonen waar de wind naartoe waait: rood is tegenwind, groen meewind.</p>`;
 }
 

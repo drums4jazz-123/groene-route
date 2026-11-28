@@ -826,7 +826,7 @@ function renderWeather(rows) {
   const windS = avgHead > 4 ? `gemiddeld <b>${nf0.format(avgHead)} km/u tegenwind</b>` : avgHead < -4 ? `gemiddeld <b>${nf0.format(-avgHead)} km/u meewind</b>` : 'vooral <b>zijwind</b> of weinig wind';
   const rainS = snow ? '<b>sneeuw</b> mogelijk' : maxProb >= 60 || sumPr > 1 ? `<b>regen waarschijnlijk</b> (kans tot ${maxProb} %)` : maxProb >= 30 ? `kans op een bui tot ${maxProb} %` : 'waarschijnlijk droog';
   $('wxBody').innerHTML = `<p class="wxsum">Onderweg ${windS}, ${rainS}. ${Math.round(tMax) - Math.round(tMin) >= 1 ? nf0.format(tMin) + ' tot ' + nf0.format(tMax) : nf0.format(tMin)} °C, windstoten tot ${nf0.format(maxG)} km/u.</p>
-  <div style="overflow-x:auto"><table class="wx"><thead><tr><th>km</th><th>uur</th><th>weer</th><th class="n">°C</th><th class="n">mm</th><th>wind</th></tr></thead><tbody>` +
+  <div style="overflow-x:auto"><table class="wx"><thead><tr><th>km</th><th>uur</th><th>weer</th><th class="n">°C</th><th class="n">mm</th><th>wind (km/u)</th></tr></thead><tbody>` +
     rows.map(r => `<tr><td>${nf0.format(r.s / 1000)}</td><td>${localTime(r.eta, r.off)}</td><td><span class="wxc">${wxIcon(r.code, r.day, 24)}${WMO(r.code)}</span></td><td class="n">${nf0.format(r.temp)}</td><td class="n">${r.pr ? nf1.format(r.pr) : '0'}</td><td><span class="wind">${arrowSvg(r.wd, '#55636b', 16)}${nf0.format(r.ws)} ${windTag(r)}</span></td></tr>`).join('') +
     `</tbody></table></div><p class="hint">Uren volgen uit je vertrektijd en gemiddelde snelheid. Pijlen tonen waar de wind naartoe waait: rood is tegenwind, groen meewind.</p>`;
 }

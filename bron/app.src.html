@@ -69,6 +69,8 @@ input[type=range]{width:100%;height:44px;accent-color:var(--brand)}
 .figs b{display:block;font:700 24px/1.1 "Barlow Condensed",sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
 .figs span{font-size:13px;color:var(--muted)}
 .bars{margin-top:12px}
+.barh{font:600 13px/1.2 Barlow,sans-serif;color:var(--muted);margin:10px 0 4px}
+.barsep{border:0;border-top:1px solid var(--line);margin:12px 0 0}
 .bar{display:grid;grid-template-columns:8.5em minmax(0,1fr) 3.4em;gap:8px;align-items:center;font-size:14px;margin:4px 0}
 .bar i{display:block;height:12px;border-radius:6px;background:var(--soft);overflow:hidden}
 .bar i em{display:block;height:100%}
@@ -737,7 +739,10 @@ function renderStats() {
     [R.viol.length ? `<span style="color:var(--red)">${R.viol.length}</span>` : '0', 'te steile stukken']
   ].map(([b, s]) => `<div><b>${b}</b><span>${s}</span></div>`).join('');
   const rows = [['Fietspad', sum.fiets, CAT.fiets[1]], ['Autoluw', sum.luw, CAT.luw[1]], ['Gemengd verkeer', sum.gemengd, CAT.gemengd[1]], ['Druk, geen fietspad', sum.druk, CAT.druk[1]], ['Op knooppunten', kp, '#0b5e34'], ['Fietsnetwerk totaal', net, '#6a9f80'], ['Onverhard', rough, '#7a5530'], ['Kasseien', cob, '#8a8a8a']];
-  $('bars').innerHTML = rows.filter((r, i) => i < 5 || r[1] > 0).map(([n, v, c]) => `<div class="bar"><span>${n}</span><i><em style="width:${pct(v)}%;background:${c}"></em></i><b>${pct(v)} %</b></div>`).join('');
+  // twee rubrieken: type weg (samen 100 %) en netwerk/wegdek, gescheiden door een dun lijntje
+  const bar = ([n, v, c]) => `<div class="bar"><span>${n}</span><i><em style="width:${pct(v)}%;background:${c}"></em></i><b>${pct(v)} %</b></div>`;
+  $('bars').innerHTML = '<h4 class="barh">Type weg</h4>' + rows.slice(0, 4).map(bar).join('') +
+    '<hr class="barsep"><h4 class="barh">Knooppunten en wegdek</h4>' + rows.slice(4).filter((r, i) => i < 1 || r[1] > 0).map(bar).join('');
   $('headTitle').textContent = `${nf1.format(km)} km · ${pct(sum.fiets + sum.luw)} % rustig · ${pct(kp)} % knp`;
   renderViolList();
 }

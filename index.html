@@ -742,9 +742,22 @@ function renderStats() {
   // twee rubrieken: type weg (samen 100 %) en netwerk/wegdek, gescheiden door een dun lijntje
   const bar = ([n, v, c]) => `<div class="bar"><span>${n}</span><i><em style="width:${pct(v)}%;background:${c}"></em></i><b>${pct(v)} %</b></div>`;
   $('bars').innerHTML = '<h4 class="barh">Type weg</h4>' + rows.slice(0, 4).map(bar).join('') +
-    '<hr class="barsep"><h4 class="barh">Knooppunten en wegdek</h4>' + rows.slice(4).filter((r, i) => i < 1 || r[1] > 0).map(bar).join('');
+    '<hr class="barsep"><h4 class="barh">Knooppunten en wegdek</h4>' + rows.slice(4).filter((r, i) => i < 1 || r[1] > 0).map(bar).join('') +
+    slopeSection(R, pct, bar);
   $('headTitle').textContent = `${nf1.format(km)} km · ${pct(sum.fiets + sum.luw)} % rustig · ${pct(kp)} % knp`;
   renderViolList();
+}
+// derde rubriek: verdeling van de route over hellingsklassen (zelfde kleuren als het hoogteprofiel)
+function slopeSection(R, pct, bar) {
+  const P = R.prof; if (!P || !P.g.length) return '';
+  const cls = [['Vlak (< 2 %)', g => Math.abs(g) < 2, '#2457d6'], ['Stijgen 2–4 %', g => g >= 2 && g < 4, '#f2b705'], ['Stijgen 4–6 %', g => g >= 4 && g < 6, '#f06e14'],
+    ['Stijgen ≥ 6 %', g => g >= 6, '#c8141e'], ['Dalen 2–4 %', g => g <= -2 && g > -4, '#58b96f'], ['Dalen ≥ 4 %', g => g <= -4, '#0b7a3c']];
+  const n = P.g.length, rows = cls.map(([name, f, col]) => [name, P.g.filter(f).length / n * R.total, col]);
+  const maxUp = Math.max(0, ...P.g), maxDn = Math.max(0, ...P.g.map(g => -g));
+  const over = (R.viol || []).reduce((a, v) => a + v.len, 0);
+  const note = `Steilste klim ${nf1.format(maxUp)} % · steilste afdaling ${nf1.format(maxDn)} %` +
+    (over ? ` · <b style="color:var(--red)">${nf0.format(over)} m boven je grens</b>` : ' · niets boven je grens');
+  return '<hr class="barsep"><h4 class="barh">Hellingen</h4>' + rows.filter((r, i) => i === 0 || r[1] > 0).map(bar).join('') + `<p class="hint" style="margin-top:6px">${note}</p>`;
 }
 function renderViolList() {
   const R = route, box = $('violBox');

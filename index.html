@@ -894,7 +894,7 @@ async function loadWeather(quiet) { // quiet: stil vernieuwen, oude verwachting 
       // zonneschijnduur is een som over het voorbije uur: gemiddelde van uur bi en bi+1 = het uur rond het tijdstip
       const sd = H.sunshine_duration, sun = sd && sd[bi] != null ? ((sd[bi] || 0) + (sd[bi + 1] ?? sd[bi] ?? 0)) / 7200 : null;
       const sky = skyCode(H.weather_code[bi], day, sun, H.cloud_cover_low && H.cloud_cover_low[bi], H.cloud_cover_mid && H.cloud_cover_mid[bi], H.cloud_cover_high && H.cloud_cover_high[bi]);
-      return {...p, off: res[k].utc_offset_seconds, temp: H.temperature_2m[bi], pr: H.precipitation[bi] || 0, prob: H.precipitation_probability[bi], snow: (H.snowfall[bi] || 0) > 0, code: sky.code, veil: sky.veil, day, ws, ws10, wd, gust: H.wind_gusts_10m[bi], head: ws * Math.cos(ang), cross: Math.abs(ws * Math.sin(ang))};
+      return {...p, off: res[k].utc_offset_seconds, temp: H.temperature_2m[bi], pr: H.precipitation[bi] || 0, prob: H.precipitation_probability[bi], snow: (H.snowfall[bi] || 0) > 0, code: sky.code, veil: sky.veil, day, ws, ws10, wd, gust: H.wind_gusts_10m[bi] * RIDE, head: ws * Math.cos(ang), cross: Math.abs(ws * Math.sin(ang))};
     });
     renderWeather(rows);
   } catch (e) {
@@ -913,17 +913,17 @@ function renderWeather(rows) {
     const col = r.head > 3 ? '#cf2a1f' : r.head < -3 ? '#159447' : '#55636b';
     const html = `<div class="wmark">${arrowSvg(r.wd, col, 30, true)}<span class="ws">${wxIcon(r.code, r.day, 26, r.veil)}${Math.round(r.ws)}</span></div>`;
     L.marker([r.lat, r.lon], {icon: L.divIcon({className: '', html, iconSize: [44, 54], iconAnchor: [-4, 27]}), interactive: true, keyboard: false})
-      .bindPopup(`<b>km ${nf1.format(r.s / 1000)} · ${localTime(r.eta, r.off)}</b><br><span style="display:inline-flex;align-items:center;gap:4px">${wxIcon(r.code, r.day, 28, r.veil)}${wxText(r.code, r.day, r.veil)}, ${nf1.format(r.temp)} °C</span><br>Neerslag ${nf1.format(r.pr)} mm/u (kans ${r.prob ?? '–'} %)<br>Wind op fietshoogte uit ${dirName(r.wd)} ${nf0.format(r.ws)} km/u<br>${r.head > 3 ? 'Tegenwind' : r.head < -3 ? 'Meewind' : 'Zijwind'} ${nf0.format(Math.abs(r.head))} km/u<br><span style="color:#55636b">Weerbericht (10 m): ${nf0.format(r.ws10)} km/u, stoten ${nf0.format(r.gust)} km/u</span>`).addTo(wxLayer);
+      .bindPopup(`<b>km ${nf1.format(r.s / 1000)} · ${localTime(r.eta, r.off)}</b><br><span style="display:inline-flex;align-items:center;gap:4px">${wxIcon(r.code, r.day, 28, r.veil)}${wxText(r.code, r.day, r.veil)}, ${nf1.format(r.temp)} °C</span><br>Neerslag ${nf1.format(r.pr)} mm/u (kans ${r.prob ?? '–'} %)<br>Wind op fietshoogte uit ${dirName(r.wd)} ${nf0.format(r.ws)} km/u<br>${r.head > 3 ? 'Tegenwind' : r.head < -3 ? 'Meewind' : 'Zijwind'} ${nf0.format(Math.abs(r.head))} km/u, stoten ${nf0.format(r.gust)} km/u`).addTo(wxLayer);
   });
   const avgHead = rows.reduce((a, r) => a + r.head, 0) / rows.length, maxProb = Math.max(...rows.map(r => r.prob || 0)), sumPr = rows.reduce((a, r) => a + r.pr, 0), snow = rows.some(r => r.snow);
   const maxG = Math.max(...rows.map(r => r.gust)), tMin = Math.min(...rows.map(r => r.temp)), tMax = Math.max(...rows.map(r => r.temp));
   const windS = avgHead > 2.5 ? `gemiddeld <b>${nf0.format(avgHead)} km/u tegenwind</b>` : avgHead < -2.5 ? `gemiddeld <b>${nf0.format(-avgHead)} km/u meewind</b>` : 'vooral <b>zijwind</b> of weinig wind';
   const rainS = snow ? '<b>sneeuw</b> mogelijk' : maxProb >= 60 || sumPr > 1 ? `<b>regen waarschijnlijk</b> (kans tot ${maxProb} %)` : maxProb >= 30 ? `kans op een bui tot ${maxProb} %` : 'waarschijnlijk droog';
   const at = lastWx.at;
-  $('wxBody').innerHTML = `<p class="hint" style="margin:0 0 4px">Verwachting van ${pad2(at.getHours())}:${pad2(at.getMinutes())} · wordt elk uur vernieuwd</p><p class="wxsum">Onderweg ${windS}, ${rainS}. ${Math.round(tMax) - Math.round(tMin) >= 1 ? nf0.format(tMin) + ' tot ' + nf0.format(tMax) : nf0.format(tMin)} °C, windstoten tot ${nf0.format(maxG)} km/u (op 10 m).</p>
+  $('wxBody').innerHTML = `<p class="hint" style="margin:0 0 4px">Verwachting van ${pad2(at.getHours())}:${pad2(at.getMinutes())} · wordt elk uur vernieuwd</p><p class="wxsum">Onderweg ${windS}, ${rainS}. ${Math.round(tMax) - Math.round(tMin) >= 1 ? nf0.format(tMin) + ' tot ' + nf0.format(tMax) : nf0.format(tMin)} °C, windstoten tot ${nf0.format(maxG)} km/u.</p>
   <div style="overflow-x:auto"><table class="wx"><thead><tr><th>km</th><th>uur</th><th>weer</th><th class="n">°C</th><th class="n">mm</th><th>wind (km/u)</th></tr></thead><tbody>` +
     rows.map(r => `<tr><td>${nf0.format(r.s / 1000)}</td><td>${localTime(r.eta, r.off)}</td><td><span class="wxc">${wxIcon(r.code, r.day, 24, r.veil)}${wxText(r.code, r.day, r.veil, true)}</span></td><td class="n">${nf0.format(r.temp)}</td><td class="n">${r.pr ? nf1.format(r.pr) : '0'}</td><td><span class="wind">${arrowSvg(r.wd, '#55636b', 16)}${nf0.format(r.ws)} ${windTag(r)}</span></td></tr>`).join('') +
-    `</tbody></table></div><p class="hint">Uren volgen uit je vertrektijd en gemiddelde snelheid. Pijlen tonen waar de wind naartoe waait: rood is tegenwind, groen meewind. Wind op fietshoogte: ongeveer 0,6 × de wind op 10 m uit het weerbericht; in de luwte nog minder.</p>`;
+    `</tbody></table></div><p class="hint">Uren volgen uit je vertrektijd en gemiddelde snelheid. Pijlen tonen waar de wind naartoe waait: rood is tegenwind, groen meewind. Wind en stoten op fietshoogte; in de luwte nog minder.</p>`;
 }
 // verwachting ouder dan een uur: stil vernieuwen (ook als de app terug geopend wordt)
 const wxStale = () => route && lastWx && Date.now() - lastWx.at > 3600e3;
@@ -1115,15 +1115,15 @@ async function buildPdf(progress) {
   if (lastWx && lastWx.rows.length) {
     const dep = new Date(+lastWx.rows[0].eta);
     doc.setFontSize(9); doc.setTextColor(70);
-    doc.text(pdfTxt(`Vertrek ${fmtDate(dep.toISOString())} om ${localTime(lastWx.rows[0].eta, lastWx.rows[0].off)}, ${S.speed} km/u. Voorspelling van Open-Meteo, opgehaald ${pad2(lastWx.at.getHours())}:${pad2(lastWx.at.getMinutes())}. Wind op fietshoogte (ca. 0,6 x wind op 10 m).`), 10, y); doc.setTextColor(20); y += 6;
-    const cols = [10, 24, 40, 88, 100, 112, 182];
+    doc.text(pdfTxt(`Vertrek ${fmtDate(dep.toISOString())} om ${localTime(lastWx.rows[0].eta, lastWx.rows[0].off)}, ${S.speed} km/u. Voorspelling van Open-Meteo, opgehaald ${pad2(lastWx.at.getHours())}:${pad2(lastWx.at.getMinutes())}. Wind op fietshoogte.`), 10, y); doc.setTextColor(20); y += 6;
+    const cols = [10, 24, 40, 88, 100, 112, 170];
     doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5);
     ['km', 'uur', 'weer', '°C', 'mm', 'wind', ''].forEach((t, i) => doc.text(t, cols[i], y)); doc.setFont('helvetica', 'normal');
     doc.setDrawColor(200); doc.line(10, y + 1.5, 200, y + 1.5); y += 6;
     lastWx.rows.forEach(r => {
       if (y > 284) return;
       const rel = r.head > 3 ? 'tegenwind' : r.head < -3 ? 'meewind' : 'zijwind';
-      [nf0.format(r.s / 1000), localTime(r.eta, r.off), wxText(r.code, r.day, r.veil, true), nf0.format(r.temp), r.pr ? nf1.format(r.pr) : '0', `uit ${dirName(r.wd)} ${nf0.format(r.ws)} km/u (10 m: ${nf0.format(r.ws10 ?? r.ws)}, stoten ${nf0.format(r.gust)})`, rel].forEach((t, i) => doc.text(pdfTxt(t), cols[i], y));
+      [nf0.format(r.s / 1000), localTime(r.eta, r.off), wxText(r.code, r.day, r.veil, true), nf0.format(r.temp), r.pr ? nf1.format(r.pr) : '0', `uit ${dirName(r.wd)} ${nf0.format(r.ws)} km/u (stoten ${nf0.format(r.gust)})`, rel].forEach((t, i) => doc.text(pdfTxt(t), cols[i], y));
       y += 5;
     });
   } else { doc.setFontSize(9.5); doc.text('Geen weersvoorspelling beschikbaar op het moment van maken.', 10, y); }
@@ -1246,7 +1246,7 @@ function renderLiveWx() {
     rel = head > 3 ? '<span class="tag h">tegen</span>' : head < -3 ? '<span class="tag t">mee</span>' : '<span class="tag c">zij</span>';
   }
   $('lbWx').innerHTML = `${arrowSvg(c.wind_direction_10m, '#55636b', 20, true)}<span>${esc(nf0.format(c.wind_speed_10m * RIDE))} km/u</span>${rel}`;
-  $('lbWx').title = `Wind op fietshoogte uit ${dirName(c.wind_direction_10m)}; weerbericht (10 m) ${nf0.format(c.wind_speed_10m)} km/u, stoten ${nf0.format(c.wind_gusts_10m)} km/u`;
+  $('lbWx').title = `Wind uit ${dirName(c.wind_direction_10m)}, stoten ${nf0.format(c.wind_gusts_10m * RIDE)} km/u (op fietshoogte)`;
   $('lbWind').innerHTML = `${wxIcon(c.sky ?? c.weather_code, c.is_day !== 0, 18, c.veil)}<span>${esc(nf0.format(c.temperature_2m))} °C</span>${c.precipitation > 0 ? `<span style="color:#2a6fd6;font-weight:600">${esc(nf1.format(c.precipitation))} mm</span>` : ''}`;
   $('lbWind').title = wxText(c.sky ?? c.weather_code, c.is_day !== 0, c.veil);
 }

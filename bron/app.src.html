@@ -132,6 +132,8 @@ button.ok{background:var(--brand);border-color:var(--brand);color:#fff}
 .navstat{padding:6px 14px;font-weight:600;font-size:15px;background:var(--soft)}
 .navstat.off{background:var(--red);color:#fff;font-size:17px}
 .navstat.on{background:#159447;color:#fff}
+.chk{display:flex;gap:10px;align-items:flex-start;margin:14px 0 2px;font-weight:600;cursor:pointer;line-height:1.3}
+.chk input{width:22px;height:22px;flex:none;margin:0;accent-color:var(--brand)}
 @media(min-width:900px){.navbar{left:calc(400px + (100vw - 400px)/2);top:auto;bottom:28px}}
 @media(max-width:899px){.navbar{top:auto;bottom:calc(76px + env(safe-area-inset-bottom))}}
 .fab{position:fixed;right:12px;bottom:calc(150px + env(safe-area-inset-bottom));z-index:1000;height:52px;padding:0 18px 0 14px;border-radius:26px;background:var(--brand);color:#fff;border:2px solid #fff;box-shadow:0 3px 12px rgba(0,0,0,.4);display:flex;align-items:center;gap:8px;font:700 17px Barlow,sans-serif}
@@ -224,6 +226,8 @@ button.ok{background:var(--brand);border-color:var(--brand);color:#fff}
           <div><label class="l" for="dep">Vertrek</label><input type="datetime-local" id="dep"></div>
           <div><label class="l" for="speed">Gem. snelheid (km/u)</label><input type="number" id="speed" min="8" max="45" step="1" inputmode="numeric"></div>
         </div>
+        <label class="chk"><input type="checkbox" id="reroute"><span>Route automatisch herberekenen als ik ervan afwijk</span></label>
+        <p class="hint" style="margin-top:2px">Tijdens Volg mij: na ongeveer 15 s rijden naast de route wordt een nieuwe route van je positie naar de bestemming berekend, met dezelfde voorkeuren.</p>
         <button class="primary" id="go" disabled>Bereken route</button>
         <div id="err"></div>
       </section>
@@ -288,7 +292,7 @@ const store = {
   set(k, v) { try { localStorage.setItem('gr_' + k, JSON.stringify(v)); } catch (e) {} }
 };
 const S = {
-  rustig: store.get('rustig', store.get('groen', 70)), knoop: store.get('knoop', store.get('groen', 50)), up: store.get('up', 6), down: store.get('down', 8), speed: store.get('speed', 18),
+  rustig: store.get('rustig', store.get('groen', 70)), knoop: store.get('knoop', store.get('groen', 50)), up: store.get('up', 6), down: store.get('down', 8), speed: store.get('speed', 18), reroute: store.get('reroute', true),
   A: store.get('A', null), B: store.get('B', null), color: store.get('color', 'type'), layer: store.get('layer', 'Fietskaart (CyclOSM)')
 };
 let active = S.A ? 'B' : 'A';
@@ -482,6 +486,8 @@ function initPrefs() {
   $('speed').value = S.speed;
   $('speed').addEventListener('change', () => { S.speed = Math.min(45, Math.max(8, +$('speed').value || 18)); $('speed').value = S.speed; store.set('speed', S.speed); if (route) { renderStats(); loadWeather(); } });
   $('dep').addEventListener('change', () => { if (route) loadWeather(); });
+  $('reroute').checked = S.reroute;
+  $('reroute').addEventListener('change', () => { S.reroute = $('reroute').checked; store.set('reroute', S.reroute); });
 }
 function staleHint() { $('err').innerHTML = '<div class="msg info">Voorkeuren gewijzigd. Tik op <b>Bereken route</b> om ze toe te passen.</div>'; }
 
@@ -1176,6 +1182,31 @@ $('pdfSave').addEventListener('click', () => {
 /* ---------- positie volgen: afwijking, scherm aan, resterende afstand ---------- */
 let watchId = null, meMarker = null, wakeLock = null, prog = null, offCount = 0, isOff = false, onTimer = null;
 const OFF_M = 40, BACK_M = 25;
+// automatisch herberekenen: meer dan 60 m naast de route, minstens 15 s en 30 m verder gereden, hoogstens om de 30 s
+const RR_M = 60, RR_T = 15000, RR_MOVE = 30, RR_GAP = 30000;
+let rerouting = false, lastReroute = 0, offStart = null;
+async function reroute(lat, lon) {
+  rerouting = true; lastReroute = Date.now();
+  navStatus('off', 'Nieuwe route berekenen…');
+  try {
+    altIdx = 0;
+    const res = await legWithLevels(fallbackLevels(), {lat, lon}, S.B);
+    if (watchId === null) return; // intussen gestopt met volgen
+    route = parseRoute(res.gj); route.used = res.used; route.gj = res.gj;
+    prog = 0; offCount = 0; isOff = false; offStart = null;
+    $('altN').textContent = '';
+    drawRoute(); analyseSlopes(); renderStats(); resetSave();
+    const t = new Date();
+    $('err').innerHTML = `<div class="msg info"><b>Route herberekend</b> om ${pad2(t.getHours())}:${pad2(t.getMinutes())} vanaf je positie, met ${esc(prefTxt(res.used))}.</div>`;
+    buzz([120, 80, 120]); clearTimeout(onTimer);
+    navStatus('on', 'Nieuwe route berekend');
+    onTimer = setTimeout(() => { if (!isOff) navStatus('', 'Op de route'); }, 5000);
+    if (livePos) updateNav(livePos[0], livePos[1]);
+    loadWeather(true);
+  } catch (e) {
+    if (watchId !== null && isOff) navStatus('off', 'Herberekenen lukt nu niet, nieuwe poging binnen 30 s');
+  } finally { rerouting = false; busy(); }
+}
 async function keepAwake() {
   try { if ('wakeLock' in navigator && document.visibilityState === 'visible' && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch (e) { wakeLock = null; }
 }
@@ -1206,10 +1237,15 @@ function updateNav(lat, lon, acc) {
   const reliable = !(acc > 50);
   if (n.dist > OFF_M && reliable) {
     offCount++;
-    if (offCount >= 2 && !isOff) { isOff = true; clearTimeout(onTimer); buzz([300, 150, 300]); }
-    if (isOff) navStatus('off', `Je bent van de route af (${nf0.format(n.dist)} m)`);
+    if (offCount >= 2 && !isOff) { isOff = true; offStart = null; clearTimeout(onTimer); buzz([300, 150, 300]); }
+    if (isOff && !rerouting) navStatus('off', `Je bent van de route af (${nf0.format(n.dist)} m)`);
+    if (isOff && S.reroute && !rerouting && n.dist > RR_M && S.B) {
+      const now = Date.now();
+      if (!offStart) offStart = {lat, lon, t: now};
+      else if (now - offStart.t >= RR_T && now - lastReroute >= RR_GAP && hav(lat, lon, offStart.lat, offStart.lon) > RR_MOVE && hav(lat, lon, S.B.lat, S.B.lon) > 150) reroute(lat, lon);
+    }
   } else if (n.dist <= BACK_M) {
-    offCount = 0;
+    offCount = 0; offStart = null;
     if (isOff) { isOff = false; buzz(120); navStatus('on', 'Terug op de route'); clearTimeout(onTimer); onTimer = setTimeout(() => { if (!isOff) navStatus('', 'Op de route'); }, 4000); }
     else if (!onTimer || $('navStat').className === 'navstat') navStatus('', 'Op de route');
   } else if (!isOff) { offCount = 0; navStatus('', reliable ? 'Op de route' : 'GPS-signaal is onnauwkeurig'); }
@@ -1312,7 +1348,7 @@ function toggleHeadUp() {
 function stopFollow() {
   lastHeading = null; setMapBearing(0); stopLive();
   if (watchId !== null) navigator.geolocation.clearWatch(watchId);
-  watchId = null; prog = null; offCount = 0; isOff = false;
+  watchId = null; prog = null; offCount = 0; isOff = false; offStart = null;
   if (meMarker) { map.removeLayer(meMarker); meMarker = null; }
   try { if (wakeLock) wakeLock.release(); } catch (e) {} wakeLock = null;
   $('navbar').hidden = true; $('fab').setAttribute('aria-pressed', 'false'); $('fabTxt').textContent = 'Volg mij'; $('fab').setAttribute('aria-label', 'Volg mijn positie');

@@ -1,0 +1,1536 @@
+<!DOCTYPE html>
+<html lang="nl-BE">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d4f91">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Groene Route">
+<title>Groene Route</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231d4f91'/%3E%3Ccircle cx='32' cy='32' r='17' fill='none' stroke='%23fff' stroke-width='5'/%3E%3Ctext x='32' y='39' font-family='Arial' font-weight='700' font-size='19' text-anchor='middle' fill='%23fff'%3E12%3C/text%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: rustig, praktisch fietsgereedschap, zoals een goede knooppuntenkaart
+   IDEA: het knooppuntbordje - blauw vlak, witte cirkel, duidelijke cijfers
+   PICTURE: de kaart zelf, met de route gekleurd naar wegtype of helling
+   COLOUR and TYPE: diepblauw, wit, signaalrood (groen alleen voor wegtypes op de route) voor te steile stukken; Barlow Condensed + Barlow
+   LAYOUT: kaart over het hele scherm, paneel onderaan (gsm) of links (groot scherm) */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1521);--ink:light-dark(#152033,#e6ebf2);--muted:light-dark(#5a6678,#a0acbd);
+--line:light-dark(#d8dfe9,#2a3546);--soft:light-dark(#eef2f8,#1a2232);--brand:#1d4f91;--brand2:light-dark(#3a72c4,#7fa8e6);--green:#0b5e34;--green2:light-dark(#2f9a5a,#58c184);--light:light-dark(#9fd3ae,#5f9e75);
+--orange:#e8890c;--red:#cf2a1f;--blue:#2457d6;--warnbg:light-dark(#fdeceb,#3a1c19);--warn:light-dark(#a3221a,#ff9d93)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow:hidden}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;margin:0;line-height:1.05}
+#app{position:fixed;inset:0;display:grid;grid-template-columns:400px minmax(0,1fr);grid-template-rows:100%}
+@media(min-width:900px){#toggle{display:none}}
+#map{grid-column:2;height:100%;background:#dfe7e2}
+#panel{grid-column:1;grid-row:1;display:flex;flex-direction:column;background:var(--bg);border-right:1px solid var(--line);overflow:hidden;z-index:500}
+.head{background:var(--brand);color:#fff;padding:12px 16px calc(12px) 16px;padding-top:max(12px,env(safe-area-inset-top));display:flex;align-items:center;gap:12px}
+.kp{flex:none;width:40px;height:40px;border-radius:50%;border:3px solid #fff;display:grid;place-items:center;font:700 17px "Barlow Condensed",sans-serif}
+.head h1{font-size:26px;flex:1}
+.handle{display:none}
+#scroll{overflow-y:auto;flex:1;padding:14px 16px calc(20px + env(safe-area-inset-bottom))}
+.sec{border-bottom:1px solid var(--line);padding:6px 0 16px;margin-bottom:12px}
+.sec:last-child{border:0}
+h2{font-size:21px;margin:4px 0 10px}
+label.l{display:block;font-weight:600;font-size:15px;margin:10px 0 4px}
+.pt{display:flex;gap:6px;align-items:center;margin-bottom:8px}
+.dot{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:#fff;font:700 14px "Barlow Condensed",sans-serif}
+.dot.a{background:var(--brand)}.dot.b{background:var(--red)}
+.pt input{flex:1;height:44px;font:16px Barlow,sans-serif;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.pt input.active{border-color:var(--brand2);box-shadow:0 0 0 2px color-mix(in srgb,var(--brand2) 35%,transparent)}
+button{font:600 15px Barlow,sans-serif;min-height:44px;min-width:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;padding:0 12px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+button.icon{padding:0;display:grid;place-items:center}
+button.primary{background:var(--brand);border-color:var(--brand);color:#fff;width:100%;font-size:17px;margin-top:14px}
+button.primary:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.hint{font-size:14px;color:var(--muted);margin:4px 0 0}
+.results{position:relative}
+.results ul{list-style:none;margin:0 0 8px 34px;padding:0;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.results li button{width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;font-weight:500;padding:8px 10px;line-height:1.3}
+.results li:last-child button{border-bottom:0}
+.slider{display:grid;grid-template-columns:minmax(0,1fr) 4.4em;gap:10px;align-items:center}
+.slider output{font:700 20px "Barlow Condensed",sans-serif;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:44px;accent-color:var(--brand)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.two input{width:100%;height:44px;font:16px Barlow,sans-serif;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.msg{padding:10px 12px;border-radius:8px;background:var(--warnbg);color:var(--warn);font-size:15px;margin-top:10px}
+.msg.info{background:var(--soft);color:var(--ink)}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.figs div{background:var(--bg);padding:8px 10px}
+.figs b{display:block;font:700 24px/1.1 "Barlow Condensed",sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
+.figs span{font-size:13px;color:var(--muted)}
+.bars{margin-top:12px}
+.barh{font:700 18px/1.2 "Barlow Condensed",Barlow,sans-serif;color:light-dark(#1d4f91,#7fa8e6);margin:12px 0 6px}
+.barsep{border:0;border-top:1px solid var(--line);margin:12px 0 0}
+.bar{display:grid;grid-template-columns:8.5em minmax(0,1fr) 3.4em;gap:8px;align-items:center;font-size:14px;margin:4px 0}
+.bar i{display:block;height:12px;border-radius:6px;background:var(--soft);overflow:hidden}
+.bar i em{display:block;height:100%}
+.bar b{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0 6px}
+.chips button{min-height:36px;border-radius:999px;font-size:14px}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;color:var(--muted)}
+.legend span{white-space:nowrap}.legend i{display:inline-block;width:20px;height:6px;border-radius:3px;vertical-align:middle;margin-right:5px}
+.prof{position:relative;height:150px;margin-top:8px;touch-action:none}
+.prof svg{position:absolute;inset:0;width:100%;height:100%}
+.proftip{font-size:13px;color:var(--muted);min-height:1.4em;font-variant-numeric:tabular-nums}
+.viol{list-style:none;padding:0;margin:8px 0 0}
+.viol li{margin:0 0 6px}
+.viol button{width:100%;text-align:left;font-weight:500;display:flex;gap:8px;align-items:center;padding:6px 10px}
+.viol b{color:var(--red);font-variant-numeric:tabular-nums;white-space:nowrap}
+.wx{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+.wx th{text-align:left;color:var(--muted);font-weight:600;border-bottom:2px solid var(--line);padding:4px 4px}
+.wx td{border-bottom:1px solid var(--line);padding:5px 4px;white-space:nowrap}
+.wx td.n{text-align:right}
+.wxsum{margin:0 0 10px}
+.wind{display:inline-flex;align-items:center;gap:4px}
+.wxc{display:inline-flex;align-items:center;gap:5px}.wxc svg{flex:none}
+.wx td:nth-child(3){white-space:normal;line-height:1.15}
+.tag{display:inline-block;font-size:12px;padding:1px 6px;border-radius:5px;font-weight:600}
+.tag.h{background:#fde2df;color:#9b1c13}.tag.t{background:#dcf3e4;color:#145c30}.tag.c{background:#e9eef0;color:#3b4a52}
+.calhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.calhead h3{font-size:20px;text-transform:none}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.cal .wd{text-align:center;font-size:13px;font-weight:600;color:var(--muted);padding:2px 0}
+.cal button{min-width:0;min-height:44px;padding:0;border-radius:8px;font:600 16px Barlow,sans-serif;font-variant-numeric:tabular-nums;background:var(--soft);border-color:transparent}
+.cal button.we{color:var(--muted)}
+.cal button.today{border-color:var(--ink);border-width:2px}
+.cal button[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:#fff}
+.cal button[aria-pressed=true].today{box-shadow:inset 0 0 0 2px #fff}
+.calstats{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:12px}
+.calstats div{background:var(--bg);padding:8px 10px}
+.calstats b{display:block;font:700 22px/1.1 "Barlow Condensed",sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
+.calstats span{font-size:13px;color:var(--muted)}
+.calkm{width:9em;height:44px;font:16px Barlow,sans-serif;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.pick{min-width:250px}
+.pick b{display:block;margin-bottom:8px;font-weight:600}
+.pick .row{flex-wrap:nowrap}
+.pick button{flex:1;color:#fff;border:0;font-size:15px;padding:0 10px}
+.pick .pa{background:var(--brand)}.pick .pb{background:var(--red)}
+button.ok{background:var(--brand);border-color:var(--brand);color:#fff}
+.saved{list-style:none;margin:0;padding:0}
+.saved li{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+.saved .nm{font-weight:600;overflow-wrap:anywhere}
+.saved .sub{font-size:14px;color:var(--muted);margin:2px 0 8px}
+.saved button.del[data-armed]{background:var(--red);border-color:var(--red);color:#fff}
+.foot{font-size:13px;color:var(--muted)}
+.foot a{color:inherit}
+.navbar{position:fixed;left:50%;top:max(10px,env(safe-area-inset-top));transform:translateX(-50%);z-index:1002;width:min(92vw,420px);background:var(--bg);color:var(--ink);border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.3);overflow:hidden}
+.navbar[hidden]{display:none}
+.navmain{display:flex;align-items:baseline;gap:10px;padding:8px 14px}
+.navmain b{font:700 26px/1.1 "Barlow Condensed",sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
+.navmain span{font-size:15px;color:var(--muted);white-space:nowrap}
+.navstat{padding:6px 14px;font-weight:600;font-size:15px;background:var(--soft)}
+.navstat.off{background:var(--red);color:#fff;font-size:17px}
+.navstat.on{background:#159447;color:#fff}
+.chk{display:flex;gap:10px;align-items:flex-start;margin:14px 0 2px;font-weight:600;cursor:pointer;line-height:1.3}
+.chk input{width:22px;height:22px;flex:none;margin:0;accent-color:var(--brand)}
+@media(min-width:900px){.navbar{left:calc(400px + (100vw - 400px)/2);top:auto;bottom:28px}}
+@media(max-width:899px){.navbar{top:auto;bottom:calc(76px + env(safe-area-inset-bottom))}}
+.fab{position:fixed;right:12px;bottom:calc(150px + env(safe-area-inset-bottom));z-index:1000;height:52px;padding:0 18px 0 14px;border-radius:26px;background:var(--brand);color:#fff;border:2px solid #fff;box-shadow:0 3px 12px rgba(0,0,0,.4);display:flex;align-items:center;gap:8px;font:700 17px Barlow,sans-serif}
+.fab[aria-pressed=true]{background:#159447}
+.fab[aria-pressed=true] svg{animation:fabpulse 1.6s ease-in-out infinite}
+@keyframes fabpulse{50%{transform:scale(.8)}}
+@media(prefers-reduced-motion:reduce){.fab[aria-pressed=true] svg{animation:none}}
+@media(min-width:900px){.fab{bottom:40px}}
+.busy{position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:1000;background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:999px;font-weight:600;display:none}
+.busy.on{display:block}
+/* kaartmarkers */
+.pin{width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.4);display:grid;place-items:center}
+.pin span{transform:rotate(45deg);color:#fff;font:700 14px "Barlow Condensed",Arial,sans-serif}
+.wmark{display:flex;flex-direction:column;align-items:center;gap:1px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))}
+.wmark .ws{font:700 12px/1 Barlow,Arial,sans-serif;background:#fff;color:#111;border-radius:5px;padding:1px 4px 1px 2px;display:inline-flex;align-items:center;gap:2px}
+.vmark{width:22px;height:22px;border-radius:50%;background:var(--red);color:#fff;border:2px solid #fff;display:grid;place-items:center;font:700 14px Arial,sans-serif;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.holdring{position:absolute;z-index:650;width:88px;height:88px;margin:-44px 0 0 -44px;pointer-events:none}
+.holdring[hidden]{display:none}
+.holdring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.holdring circle{fill:none;stroke-width:6}
+.holdring .bg{stroke:rgba(255,255,255,.85);fill:rgba(29,79,145,.18)}
+.holdring .fg{stroke:var(--brand);stroke-linecap:round;stroke-dasharray:151;stroke-dashoffset:151}
+.holdring.run .fg{animation:holdfill 2s linear forwards}
+@keyframes holdfill{to{stroke-dashoffset:0}}
+#map{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.me{width:18px;height:18px;border-radius:50%;background:var(--blue);border:3px solid #fff;box-shadow:0 0 0 6px rgba(36,87,214,.25)}
+.leaflet-popup-content{font:14px/1.4 Barlow,Arial,sans-serif;margin:10px 12px}
+.leaflet-popup-content b{font-weight:600}
+.leaflet-control-layers{font:14px Barlow,sans-serif}
+.livebar{position:absolute;z-index:900;top:calc(8px + env(safe-area-inset-top));left:8px;right:8px;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,.9fr);background:rgba(255,255,255,.95);color:#15201b;border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,.3);font:14px/1.25 Barlow,Arial,sans-serif;pointer-events:none;overflow:hidden}
+.livebar[hidden]{display:none}
+.lb-col{padding:6px 8px;min-width:0}
+.lb-col+.lb-col{border-left:1px solid #d8dfe9}
+.lb-l1{display:flex;align-items:center;gap:5px;font:700 17px/1.15 "Barlow Condensed",Arial,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lb-l1 svg{flex:none}
+.lb-l1 i{display:inline-block;width:11px;height:11px;border-radius:3px;flex:none}
+.lb-l2{display:flex;align-items:center;gap:3px;font-size:12.5px;color:#3b4a52;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;min-height:1.25em}
+.lb-l2.warn{color:#cf2a1f;font-weight:700}
+.lb-l2 .tag{font-size:11px;padding:0 4px}
+.lb-l1 .tag{font:600 11.5px/1.3 Barlow,Arial,sans-serif;padding:0 4px}
+.lb-l1>*,.lb-l2>*{flex:none}
+.lb-l2 svg{flex:none}
+#map.following .leaflet-top{margin-top:calc(66px + env(safe-area-inset-top))}
+@media(min-width:900px){.livebar{left:auto;width:min(520px, calc(100vw - 440px))}}
+.compass{line-height:0;filter:drop-shadow(0 1px 3px rgba(0,0,0,.35));cursor:pointer}
+.compass svg{transition:transform .4s ease}
+.maparrow{transform:rotate(calc(var(--a) + var(--mb, 0deg)))}
+@media(prefers-reduced-motion:reduce){.compass svg{transition:none}}
+@media(max-width:899px){
+  #app{grid-template-columns:1fr;grid-template-rows:1fr}
+  #map{grid-column:1;grid-row:1}
+  #panel{z-index:1001;grid-row:1;position:absolute;left:0;right:0;bottom:0;max-height:78vh;height:auto;border:0;border-radius:16px 16px 0 0;box-shadow:0 -4px 20px rgba(0,0,0,.25);transition:transform .25s ease}
+  #panel.small{transform:translateY(calc(100% - 64px - env(safe-area-inset-bottom)))}
+  .head{border-radius:16px 16px 0 0;padding-top:8px;cursor:pointer}
+  .handle{display:block;position:absolute;top:5px;left:50%;width:44px;height:4px;margin-left:-22px;border-radius:2px;background:rgba(255,255,255,.6)}
+  .head h1{font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  body.panelopen .fab{display:none}
+  .kp{display:none}
+}
+@media(prefers-reduced-motion:reduce){#panel{transition:none}}
+</style>
+</head>
+<body class="panelopen">
+<div id="app">
+  <div id="map" role="application" aria-label="Kaart"></div>
+  <aside id="panel">
+    <div class="head" id="head"><span class="handle"></span><div class="kp">GR</div><h1 id="headTitle">Groene Route</h1><button class="icon" id="toggle" aria-label="Paneel in- of uitklappen" style="background:transparent;border-color:rgba(255,255,255,.5);color:#fff"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path id="chev" d="M4 12l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>
+    <div id="scroll">
+      <section class="sec">
+        <h2>Van en naar</h2>
+        <div class="pt"><span class="dot a">A</span><input id="inA" type="search" placeholder="Vertrek: adres of hou vast op kaart" autocomplete="off" enterkeyhint="search"><button class="icon" id="gpsA" aria-label="Mijn locatie als vertrek" title="Mijn locatie"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3" stroke="currentColor" stroke-width="2"/></svg></button></div>
+        <div class="results" id="resA"></div>
+        <div class="pt"><span class="dot b">B</span><input id="inB" type="search" placeholder="Bestemming: adres of hou vast op kaart" autocomplete="off" enterkeyhint="search"><button class="icon" id="swap" aria-label="Vertrek en bestemming omwisselen" title="Omwisselen"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v14M3 14l4 4 4-4M17 20V6M13 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+        <div class="results" id="resB"></div>
+        <p class="hint" id="tapHint">Hou je vinger 2 seconden op de kaart en kies dan vertrek of bestemming. Markers kun je verslepen.</p>
+      </section>
+      <section class="sec">
+        <h2>Voorkeuren</h2>
+        <label class="l" for="rustig">Autoluwe wegen en goede fietspaden</label>
+        <div class="slider"><input type="range" id="rustig" min="0" max="100" step="5"><output id="rustigOut"></output></div>
+        <p class="hint" id="rustigTxt"></p>
+        <label class="l" for="knoop">Via knooppunten</label>
+        <div class="slider"><input type="range" id="knoop" min="0" max="100" step="5"><output id="knoopOut"></output></div>
+        <p class="hint" id="knoopTxt"></p>
+        <label class="l" for="up">Maximale helling</label>
+        <div class="slider"><input type="range" id="up" min="2" max="20" step="1"><output id="upOut"></output></div>
+        <label class="l" for="down">Maximale afdaling</label>
+        <div class="slider"><input type="range" id="down" min="2" max="20" step="1"><output id="downOut"></output></div>
+        <div class="two">
+          <div><label class="l" for="dep">Vertrek</label><input type="datetime-local" id="dep"></div>
+          <div><label class="l" for="speed">Gem. snelheid (km/u)</label><input type="number" id="speed" min="8" max="45" step="1" inputmode="numeric"></div>
+        </div>
+        <label class="chk"><input type="checkbox" id="reroute"><span>Route automatisch herberekenen als ik ervan afwijk</span></label>
+        <p class="hint" style="margin-top:2px">Tijdens Volg mij: na ongeveer 15 s rijden naast de route wordt een nieuwe route van je positie naar de bestemming berekend, met dezelfde voorkeuren.</p>
+        <button class="primary" id="go" disabled>Bereken route</button>
+        <div id="err"></div>
+      </section>
+      <section class="sec" id="savedSec">
+        <h2>Bewaarde routes</h2>
+        <button class="ok" id="saveBtn2" disabled>Huidige route bewaren</button>
+        <p class="hint" id="saveHint">Bereken eerst een route; daarna kun je ze hier bewaren.</p>
+        <div id="saveBox" hidden><label class="l" for="saveName">Naam van de route</label><div class="pt"><input id="saveName" type="text" maxlength="80" autocomplete="off" enterkeyhint="done"><button id="saveOk" class="ok">Bewaar</button></div></div>
+        <div id="saveMsg"></div>
+        <div id="savedList" style="margin-top:10px"></div>
+      </section>
+      <section class="sec" id="resSec" hidden>
+        <div class="row" style="justify-content:space-between"><h2 style="margin:0">Route</h2><div class="row"><button id="alt" title="Toon een alternatieve route">Alternatief <span id="altN"></span></button><button id="gpx">GPX</button><button id="pdfBtn">PDF</button></div></div>
+        <div id="pdfBox" hidden><div class="msg info" id="pdfMsg" role="status" aria-live="polite"></div><div class="row" id="pdfActs" hidden style="margin-top:8px"><button class="ok" id="pdfShare">PDF delen</button><button id="pdfSave">Downloaden</button></div></div>
+        <div class="figs" style="margin-top:10px" id="figs"></div>
+        <div class="bars" id="bars"></div>
+        <div class="chips" role="group" aria-label="Kleur van de route"><button id="cmType" aria-pressed="true">Kleur: wegtype</button><button id="cmSlope" aria-pressed="false">Kleur: helling</button></div>
+        <div class="legend" id="legend"></div>
+        <h3 style="font-size:18px;margin-top:14px">Hoogteprofiel</h3>
+        <div class="proftip" id="proftip">Schuif over het profiel om de plek op de kaart te zien.</div>
+        <div class="prof" id="prof"><svg id="profSvg" aria-label="Hoogteprofiel"></svg></div>
+        <div id="violBox"></div>
+      </section>
+      <section class="sec" id="wxSec" hidden>
+        <h2>Weer onderweg</h2>
+        <div id="wxBody"></div>
+      </section>
+      <section class="sec" id="calSec">
+        <h2>Woon-werk met de fiets</h2>
+        <p class="hint" style="margin:0 0 10px">Tik op een dag om hem aan of uit te vinken.</p>
+        <div class="calhead"><button class="icon" id="calPrev" aria-label="Vorige maand"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M12 4l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button><h3 id="calTitle" aria-live="polite"></h3><button class="icon" id="calNext" aria-label="Volgende maand"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M8 4l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>
+        <div class="cal" id="cal" role="grid" aria-labelledby="calTitle"></div>
+        <div class="calstats" id="calStats"></div>
+        <label class="l" for="calKm">Afstand woon-werk, heen en terug (km)</label>
+        <input type="number" id="calKm" min="0" max="300" step="0.5" inputmode="decimal" class="calkm" placeholder="bv. 24">
+        <p class="hint" style="margin-top:10px">De aangeduide dagen worden automatisch bewaard op dit toestel.</p>
+      </section>
+      <section class="sec">
+        <p class="foot" style="margin-top:12px">Routes: <a href="https://brouter.de" target="_blank" rel="noopener">BRouter</a> op OpenStreetMap-data. Weer: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Adressen: Nominatim. Kaart: © OpenStreetMap-bijdragers, CyclOSM, OpenTopoMap, Waymarked Trails. Hoogtes zijn afgerond op 1 m en kunnen bij bruggen en korte hellingen afwijken.</p>
+      </section>
+    </div>
+  </aside>
+</div>
+<div class="busy" id="busy" role="status" aria-live="polite"></div>
+<button class="fab" id="fab" aria-pressed="false" aria-label="Volg mijn positie" title="Volg mijn positie"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l7 19-7-4-7 4z" fill="currentColor"/></svg><span id="fabTxt">Volg mij</span></button>
+<div class="navbar" id="navbar" hidden><div class="navmain"><b id="navRest">–</b><span id="navEta"></span></div><div class="navstat" id="navStat" role="status" aria-live="assertive"></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="lib/leaflet-rotate-0.2.8.js"></script>
+<script>
+{
+const PROFILE_TPL = /*PROFILE*/"";
+const BROUTER = 'https://brouter.de/brouter';
+const $ = id => document.getElementById(id);
+const nf0 = new Intl.NumberFormat('nl-BE', {maximumFractionDigits: 0});
+const nf1 = new Intl.NumberFormat('nl-BE', {minimumFractionDigits: 1, maximumFractionDigits: 1});
+const pad2 = n => String(n).padStart(2, '0');
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- instellingen ---------- */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('gr_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('gr_' + k, JSON.stringify(v)); } catch (e) {} }
+};
+const S = {
+  rustig: store.get('rustig', store.get('groen', 70)), knoop: store.get('knoop', store.get('groen', 50)), up: store.get('up', 6), down: store.get('down', 8), speed: store.get('speed', 18), reroute: store.get('reroute', true),
+  A: store.get('A', null), B: store.get('B', null), color: store.get('color', 'type'), layer: store.get('layer', 'Fietskaart (CyclOSM)')
+};
+let active = S.A ? 'B' : 'A';
+let route = null, altIdx = 0, profileCache = {};
+
+/* ---------- kaart ---------- */
+// draaien (leaflet-rotate) alleen tijdens Volg mij; zelf draaien met vingers of toetsen staat uit
+const map = L.map('map', {zoomControl: true, attributionControl: true, rotate: true, bearing: 0, rotateControl: false, touchRotate: false, shiftKeyRotate: false, compassBearing: false}).setView([51.0, 4.4], 9);
+const canRotate = typeof map.setBearing === 'function';
+if (innerWidth < 900) map.attributionControl.setPosition('topright');
+const layers = {
+  'Fietskaart (CyclOSM)': L.tileLayer('https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', {maxZoom: 20, subdomains: 'abc', attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · CyclOSM'}),
+  'Standaard (OSM)': L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}),
+  'Reliëf (OpenTopoMap)': L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {maxZoom: 17, subdomains: 'abc', attribution: '© OpenStreetMap · SRTM · OpenTopoMap (CC-BY-SA)'})
+};
+const overlays = {'Fietsnetwerken en knooppunten': L.tileLayer('https://tile.waymarkedtrails.org/cycling/{z}/{x}/{y}.png', {maxZoom: 18, opacity: .75, attribution: 'Waymarked Trails'})};
+(layers[S.layer] || layers['Fietskaart (CyclOSM)']).addTo(map);
+L.control.layers(layers, overlays, {position: 'topright'}).addTo(map);
+// kompasroos: de kaart staat altijd met het noorden naar boven
+const Compass = L.Control.extend({onAdd() {
+  const d = L.DomUtil.create('div', 'compass');
+  d.setAttribute('role', 'img'); d.setAttribute('aria-label', 'Kompas: noorden is boven');
+  d.innerHTML = `<svg viewBox="0 0 64 64" width="60" height="60" aria-hidden="true">
+    <circle cx="32" cy="32" r="30" fill="rgba(255,255,255,.92)" stroke="#1d4f91" stroke-width="2"/>
+    <g stroke="#9aa7b6" stroke-width="1.2">${[45, 135, 225, 315].map(a => `<line x1="32" y1="9" x2="32" y2="14" transform="rotate(${a} 32 32)"/>`).join('')}</g>
+    <path d="M32 11 L38 32 L32 29 L26 32 Z" fill="#cf2a1f"/><path d="M32 53 L38 32 L32 35 L26 32 Z" fill="#1d4f91"/>
+    <circle cx="32" cy="32" r="2.6" fill="#fff" stroke="#15201b" stroke-width="1"/>
+    <g font-family="Barlow Condensed, Arial, sans-serif" font-weight="700" font-size="10" text-anchor="middle" fill="#15201b">
+      <text x="32" y="9.5" fill="#cf2a1f">N</text><text x="57.5" y="35.5">O</text><text x="32" y="61">Z</text><text x="6.5" y="35.5">W</text></g></svg>`;
+  L.DomEvent.disableClickPropagation(d);
+  L.DomEvent.on(d, 'click', () => toggleHeadUp());
+  return d;
+}});
+const compassCtl = new Compass({position: 'topright'}).addTo(map);
+// infobalk bovenaan de kaart, alleen zichtbaar tijdens Volg mij: weer | helling | weg naast elkaar
+{
+  const d = document.createElement('div'); d.className = 'livebar'; d.id = 'liveBox'; d.hidden = true; d.setAttribute('aria-live', 'polite');
+  d.innerHTML = '<div class="lb-col"><div class="lb-l1" id="lbWx">Weer…</div><div class="lb-l2" id="lbWind"></div></div>' +
+    '<div class="lb-col"><div class="lb-l1" id="lbSlope">–</div><div class="lb-l2" id="lbNext"></div></div>' +
+    '<div class="lb-col"><div class="lb-l1" id="lbRoad">–</div><div class="lb-l2" id="lbRoad2"></div></div>';
+  map.getContainer().appendChild(d);
+}
+// bij elke draaiing: kompas en windpijlen bijwerken (de markers zelf blijven rechtop)
+map.on('rotate', () => {
+  const b = canRotate ? map.getBearing() : 0;
+  mapEl0.style.setProperty('--mb', b + 'deg');
+  const sv = compassCtl.getContainer().querySelector('svg'); if (sv) sv.style.transform = `rotate(${b}deg)`;
+});
+const mapEl0 = map.getContainer();
+map.on('baselayerchange', e => store.set('layer', e.name));
+const routeLayer = L.layerGroup().addTo(map), wxLayer = L.layerGroup().addTo(map), violLayer = L.layerGroup().addTo(map);
+const pinIcon = (t, c) => L.divIcon({className: '', html: `<div class="pin" style="background:${c}"><span>${t}</span></div>`, iconSize: [30, 30], iconAnchor: [15, 30]});
+const markers = {};
+const hover = L.circleMarker([0, 0], {radius: 7, color: '#fff', weight: 3, fillColor: '#15201b', fillOpacity: 1});
+
+function setPoint(which, lat, lon, label, fromSearch) {
+  S[which] = {lat: +lat, lon: +lon, label: label || `${(+lat).toFixed(5)}, ${(+lon).toFixed(5)}`};
+  store.set(which, S[which]);
+  $('in' + which).value = S[which].label;
+  if (markers[which]) markers[which].setLatLng([lat, lon]);
+  else {
+    markers[which] = L.marker([lat, lon], {draggable: true, icon: pinIcon(which, which === 'A' ? '#1d4f91' : '#cf2a1f'), keyboard: true, title: which === 'A' ? 'Vertrek' : 'Bestemming'}).addTo(map);
+    markers[which].on('dragend', ev => { const p = ev.target.getLatLng(); setPoint(which, p.lat, p.lng); if (route) calc(); });
+  }
+  if (!label) reverse(which);
+  $('in' + which).blur();
+  if (fromSearch) map.setView([lat, lon], Math.max(map.getZoom(), 14));
+  active = which === 'A' ? 'B' : 'A';
+  markActive();
+  updateGo();
+}
+function markActive() {
+  $('inA').classList.toggle('active', active === 'A'); $('inB').classList.toggle('active', active === 'B');
+}
+function updateGo() { $('go').disabled = !(S.A && S.B); }
+// punt zetten: 2 seconden vasthouden op de kaart (vinger of muis)
+const HOLD_MS = 2000, HOLD_MOVE = 12, mapEl = map.getContainer(), pointers = new Set();
+let hold = null;
+const ring = document.createElement('div'); ring.className = 'holdring'; ring.hidden = true;
+ring.innerHTML = '<svg viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="24" class="bg"/><circle cx="30" cy="30" r="24" class="fg"/></svg>';
+mapEl.appendChild(ring);
+function cancelHold() { if (hold) { clearTimeout(hold.timer); hold = null; } ring.hidden = true; ring.classList.remove('run'); }
+mapEl.addEventListener('pointerdown', e => {
+  if (pickPop && !e.target.closest('.leaflet-popup')) { map.closePopup(pickPop); pickPop = null; }
+  pointers.add(e.pointerId);
+  if (pointers.size > 1 || (e.pointerType === 'mouse' && e.button !== 0) || e.target.closest('.leaflet-marker-icon,.leaflet-control,.leaflet-popup')) { cancelHold(); return; }
+  const r = mapEl.getBoundingClientRect(), pt = L.point(e.clientX - r.left, e.clientY - r.top);
+  cancelHold();
+  ring.style.left = pt.x + 'px'; ring.style.top = pt.y + 'px'; ring.hidden = false;
+  void ring.offsetWidth; ring.classList.add('run');
+  hold = {id: e.pointerId, x: e.clientX, y: e.clientY, timer: setTimeout(() => {
+    const ll = map.containerPointToLatLng(pt);
+    cancelHold(); buzz(60); askPoint(ll);
+  }, HOLD_MS)};
+}, true);
+mapEl.addEventListener('pointermove', e => { if (hold && e.pointerId === hold.id && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > HOLD_MOVE) cancelHold(); }, true);
+['pointerup', 'pointercancel', 'pointerleave'].forEach(t => mapEl.addEventListener(t, e => { pointers.delete(e.pointerId); if (hold && e.pointerId === hold.id) cancelHold(); }, true));
+map.on('zoomstart movestart', () => { if (hold) cancelHold(); });
+mapEl.addEventListener('contextmenu', e => e.preventDefault());
+let pickPop = null;
+function askPoint(ll) {
+  const el = document.createElement('div'); el.className = 'pick';
+  el.innerHTML = '<b>Dit punt gebruiken als</b><div class="row"><button class="pa" data-w="A">Vertrek</button><button class="pb" data-w="B">Bestemming</button></div>';
+  // closeOnClick uit: het loslaten na het vasthouden zou het venster anders meteen sluiten
+  const pop = L.popup({className: 'pickpop', autoPan: true, closeButton: true, closeOnClick: false}).setLatLng(ll).setContent(el).openOn(map);
+  pickPop = pop;
+  el.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    map.closePopup(pop); setPoint(b.dataset.w, ll.lat, ll.lng);
+    if (route && S.A && S.B) calc();
+  }));
+}
+// invoerveld verlaten zodra je ergens anders tikt (ook op de kaart, die zelf de focus niet wegneemt)
+let skipRestore = false;
+const restoreField = w => { if (S[w] && $('in' + w).value !== S[w].label) $('in' + w).value = S[w].label; };
+document.addEventListener('pointerdown', e => {
+  const f = document.activeElement;
+  if (f && /^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName) && !e.target.closest('input,textarea,select,label') && e.target !== f) f.blur();
+  // open zoekresultaten sluiten als je ernaast tikt; het veld toont dan weer het gekozen punt
+  ['A', 'B'].forEach(w => { if ($('res' + w).innerHTML && !e.target.closest('#res' + w + ',#in' + w)) { $('res' + w).innerHTML = ''; restoreField(w); } });
+}, true);
+['A', 'B'].forEach(w => {
+  // niet gezocht? dan toont het veld weer het gekozen punt, zodat het adres niet per ongeluk verandert
+  $('in' + w).addEventListener('blur', () => { if (!skipRestore && !$('res' + w).innerHTML) restoreField(w); });
+  $('in' + w).addEventListener('focus', () => { active = w; markActive(); });
+  $('in' + w).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); search(w); } });
+});
+
+/* ---------- adres zoeken (Nominatim, alleen op Enter) ---------- */
+let lastNomi = 0;
+async function nomiWait() { const w = lastNomi + 1100 - Date.now(); if (w > 0) await new Promise(r => setTimeout(r, w)); lastNomi = Date.now(); }
+async function search(w) {
+  const q = $('in' + w).value.trim(); const box = $('res' + w);
+  if (q.length < 3) return;
+  box.innerHTML = '<p class="hint" style="margin-left:34px">Zoeken…</p>';
+  skipRestore = true; $('in' + w).blur(); skipRestore = false;
+  try {
+    await nomiWait();
+    const b = map.getBounds();
+    const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=nl&q=${encodeURIComponent(q)}&viewbox=${b.getWest()},${b.getNorth()},${b.getEast()},${b.getSouth()}`;
+    const res = await (await fetch(url)).json();
+    if (!res.length) { box.innerHTML = '<p class="hint" style="margin-left:34px">Niets gevonden. Probeer een plaatsnaam of hou je vinger 2 seconden op de kaart.</p>'; return; }
+    box.innerHTML = '<ul>' + res.map((r, i) => `<li><button data-i="${i}">${esc(r.display_name)}</button></li>`).join('') + '</ul>';
+    box.querySelectorAll('button').forEach(btn => btn.addEventListener('click', () => {
+      const r = res[+btn.dataset.i]; box.innerHTML = '';
+      setPoint(w, r.lat, r.lon, shortName(r.display_name), true);
+    }));
+  } catch (e) { box.innerHTML = '<p class="hint" style="margin-left:34px">Zoeken lukt niet (geen verbinding?).</p>'; }
+}
+const shortName = s => s.split(', ').slice(0, 3).join(', ');
+async function reverse(w) {
+  const p = S[w]; if (!p) return;
+  try {
+    await nomiWait();
+    const r = await (await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&accept-language=nl&lat=${p.lat}&lon=${p.lon}`)).json();
+    if (r && r.address && S[w] === p) {
+      const a = r.address;
+      const lbl = [a.road || a.pedestrian || a.cycleway || a.path || a.hamlet, a.village || a.town || a.city || a.municipality].filter(Boolean).join(', ') || shortName(r.display_name || '');
+      if (lbl) { p.label = lbl; $('in' + w).value = lbl; store.set(w, p); }
+    }
+  } catch (e) {}
+}
+$('swap').addEventListener('click', () => {
+  const a = S.A, b = S.B;
+  ['A', 'B'].forEach(w => { if (markers[w]) { map.removeLayer(markers[w]); delete markers[w]; } S[w] = null; $('in' + w).value = ''; });
+  if (b) setPoint('A', b.lat, b.lon, b.label); if (a) setPoint('B', a.lat, a.lon, a.label);
+  store.set('A', S.A); store.set('B', S.B);
+  if (route && S.A && S.B) calc();
+});
+function locate(cb) {
+  if (!navigator.geolocation) { showErr('Je toestel geeft geen locatie door.'); return; }
+  busy('Locatie zoeken…');
+  navigator.geolocation.getCurrentPosition(p => { busy(); cb(p.coords.latitude, p.coords.longitude); },
+    () => { busy(); showErr('Locatie niet beschikbaar. Geef de browser toestemming voor je locatie.'); }, {enableHighAccuracy: true, timeout: 15000});
+}
+$('gpsA').addEventListener('click', () => locate((la, lo) => { setPoint('A', la, lo); map.setView([la, lo], 14); }));
+
+/* ---------- voorkeuren ---------- */
+const PREFTXT = {
+  rustig: g => g <= 15 ? 'Geen voorkeur: vooral de kortste fietsbare weg.' : g <= 45 ? 'Lichte voorkeur voor autoluwe wegen en fietspaden.' : g <= 75 ? 'Duidelijke voorkeur voor autoluwe wegen, goede fietspaden en goed wegdek.' : g <= 90 ? 'Sterke voorkeur: omwegen om drukke wegen te vermijden worden aanvaard.' : 'Maximaal: forse omwegen mogelijk om drukke wegen te vermijden.',
+  knoop: g => g <= 15 ? 'Knooppunten maken niet uit.' : g <= 45 ? 'Lichte voorkeur voor het knooppuntennetwerk.' : g <= 75 ? 'Duidelijke voorkeur: de route volgt waar mogelijk de knooppunten.' : g <= 90 ? 'Sterke voorkeur: omwegen om op het knooppuntennetwerk te blijven.' : 'Maximaal: zo veel mogelijk via knooppunten, ook met forse omwegen.'
+};
+const limTxt = v => v >= 20 ? 'geen' : v + ' %';
+function initPrefs() {
+  const dep = new Date(Math.ceil(Date.now() / 9e5) * 9e5);
+  $('dep').value = new Date(dep - dep.getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
+  [['rustig', v => v + ' %'], ['knoop', v => v + ' %'], ['up', limTxt], ['down', limTxt]].forEach(([k, f]) => {
+    const el = $(k); el.value = S[k];
+    const upd = () => { S[k] = +el.value; $(k + 'Out').textContent = f(S[k]); store.set(k, S[k]); if (PREFTXT[k]) $(k + 'Txt').textContent = PREFTXT[k](S[k]); if (route) { staleHint(); if (!PREFTXT[k]) { analyseSlopes(); renderStats(); } } };
+    el.addEventListener('input', upd); upd();
+  });
+  $('speed').value = S.speed;
+  $('speed').addEventListener('change', () => { S.speed = Math.min(45, Math.max(8, +$('speed').value || 18)); $('speed').value = S.speed; store.set('speed', S.speed); if (route) { renderStats(); loadWeather(); } });
+  $('dep').addEventListener('change', () => { if (route) loadWeather(); });
+  $('reroute').checked = S.reroute;
+  $('reroute').addEventListener('change', () => { S.reroute = $('reroute').checked; store.set('reroute', S.reroute); });
+}
+function staleHint() { $('err').innerHTML = '<div class="msg info">Voorkeuren gewijzigd. Tik op <b>Bereken route</b> om ze toe te passen.</div>'; }
+
+/* ---------- BRouter ---------- */
+function profileText(P) {
+  const lim = v => v >= 20 ? 40 : v;
+  return PROFILE_TPL.replace('{{R}}', (P.rustig / 100).toFixed(2)).replace('{{K}}', (P.knoop / 100).toFixed(2)).replace('{{UP}}', lim(P.up)).replace('{{DOWN}}', lim(P.down));
+}
+async function profileId(P, force) {
+  const key = `${P.rustig}|${P.knoop}|${P.up}|${P.down}`;
+  if (profileCache[key] && !force) return profileCache[key];
+  const r = await fetch(BROUTER + '/profile', {method: 'POST', headers: {'Content-Type': 'text/plain'}, body: profileText(P)});
+  const t = await r.text(); let j;
+  try { j = JSON.parse(t); } catch (e) { throw routeErr(t); }
+  if (j.error) throw new Error('Profielfout: ' + j.error);
+  return (profileCache[key] = j.profileid);
+}
+const isHeavy = t => /killed|timeout|timed out|time limit|too long|too complex|maximum/i.test(t);
+function brouterError(t) {
+  if (/retry later/i.test(t)) return 'De BRouter-server is even overbelast. Probeer het over een minuut opnieuw.';
+  if (/from-position not mapped/i.test(t)) return 'Het vertrekpunt ligt te ver van een fietsbare weg. Verplaats marker A.';
+  if (/to-position not mapped/i.test(t)) return 'De bestemming ligt te ver van een fietsbare weg. Verplaats marker B.';
+  if (/not mapped/i.test(t)) return 'Een punt ligt buiten het gebied met kaartdata of te ver van een weg.';
+  if (isHeavy(t)) return 'De routeserver kan deze rit nu niet berekenen, ook niet in delen. Probeer het later opnieuw.';
+  if (/no track found|target island/i.test(t)) return 'Er is geen fietsbare route gevonden tussen deze punten.';
+  return 'Route berekenen mislukt: ' + t.slice(0, 160);
+}
+function routeErr(t) { const e = new Error(brouterError(t)); e.heavy = isHeavy(t); e.busy = /retry later/i.test(t); return e; }
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function fetchRoute(P, a, b) {
+  a = a || S.A; b = b || S.B;
+  const ll = `${a.lon.toFixed(6)},${a.lat.toFixed(6)}|${b.lon.toFixed(6)},${b.lat.toFixed(6)}`;
+  let fresh = false, retried = false;
+  for (;;) {
+    const pid = await profileId(P, fresh);
+    const r = await fetch(`${BROUTER}?lonlats=${ll}&profile=${pid}&alternativeidx=${altIdx}&format=geojson`);
+    const t = await r.text();
+    if (r.ok && t.trim().startsWith('{')) return JSON.parse(t);
+    if (!fresh && /profile|not found|unknown/i.test(t) && !/not mapped/i.test(t)) { fresh = true; continue; }   // profiel verlopen op de server
+    if (!retried && /retry later/i.test(t)) { retried = true; busy('Server druk, even geduld…'); await wait(4000); continue; }
+    throw routeErr(t);
+  }
+}
+// Lukt de berekening niet binnen de rekentijd van de server, dan stapsgewijs lichtere voorkeuren:
+// eerst de wegvoorkeuren afzwakken, dan de hellingsgrens loslaten. De markering van te steile
+// stukken blijft altijd je eigen grens volgen.
+function fallbackLevels() {
+  const base = {rustig: S.rustig, knoop: S.knoop, up: S.up, down: S.down};
+  const f = k => ({...base, rustig: Math.round(base.rustig * k / 5) * 5, knoop: Math.round(base.knoop * k / 5) * 5});
+  const levels = [base, f(0.6), f(0.3), {...f(0.3), up: 20, down: 20}, {rustig: 0, knoop: 0, up: 20, down: 20}];
+  return levels.filter((l, i) => !levels.slice(0, i).some(m => JSON.stringify(m) === JSON.stringify(l)));
+}
+const prefTxt = P => `rustig ${P.rustig} %, knooppunten ${P.knoop} %, helling ${limTxt(P.up)}, afdaling ${limTxt(P.down)}`;
+// eerste lukkende voorkeur per traject, van je eigen voorkeuren naar lichter
+async function legWithLevels(levels, a, b, label) {
+  for (let i = 0; i < levels.length; i++) {
+    if (label) busy(`${label}${i ? ' (lichtere voorkeuren)' : ''}…`);
+    try { return {gj: await fetchRoute(levels[i], a, b), used: levels[i]}; }
+    catch (e) { if (!e.heavy || i === levels.length - 1) throw e; }
+  }
+}
+// laatste redmiddel: rit opsplitsen in delen van hoogstens ~50 km
+async function splitRoute(levels) {
+  const dist = hav(S.A.lat, S.A.lon, S.B.lat, S.B.lon), n = Math.max(2, Math.ceil(dist / 50000));
+  const pts = [S.A];
+  for (let k = 1; k < n; k++) pts.push({lat: S.A.lat + (S.B.lat - S.A.lat) * k / n, lon: S.A.lon + (S.B.lon - S.A.lon) * k / n});
+  pts.push(S.B);
+  const legs = [];
+  for (let k = 0; k < n; k++) {
+    let res = null, lastErr = null;
+    // ligt een tussenpunt niet bij een weg, dan het punt wat verschuiven
+    const shifts = k < n - 1 ? [[0, 0], [0.012, 0], [-0.012, 0], [0, 0.018], [0, -0.018]] : [[0, 0]];
+    for (const [dla, dlo] of shifts) {
+      const b = k < n - 1 ? {lat: pts[k + 1].lat + dla, lon: pts[k + 1].lon + dlo} : pts[k + 1];
+      try { res = await legWithLevels(levels, pts[k], b, `Lange rit: deel ${k + 1} van ${n} berekenen`); pts[k + 1] = b; break; }
+      catch (e) { lastErr = e; if (!/not mapped|Verplaats|buiten het gebied/i.test(e.message)) throw e; }
+    }
+    if (!res) throw lastErr;
+    legs.push(res);
+  }
+  // samenvoegen tot één route
+  const coords = [], msgs = [null]; let len = 0, asc = 0;
+  legs.forEach((l, k) => {
+    const f = l.gj.features[0], c = f.geometry.coordinates, m = f.properties.messages || [];
+    coords.push(...(k ? c.slice(1) : c));
+    if (!msgs[0] && m[0]) msgs[0] = m[0];
+    msgs.push(...m.slice(1));
+    len += +f.properties['track-length'] || 0; asc += +f.properties['filtered ascend'] || 0;
+  });
+  if (!msgs[0]) msgs.length = 0;
+  const gj = {type: 'FeatureCollection', features: [{type: 'Feature', properties: {'track-length': String(len), 'filtered ascend': String(asc), messages: msgs}, geometry: {type: 'LineString', coordinates: coords}}]};
+  const lightest = legs.map(l => l.used).reduce((m, u) => levels.indexOf(u) > levels.indexOf(m) ? u : m, levels[0]);
+  return {gj, used: lightest, parts: n};
+}
+async function calc() {
+  if (!(S.A && S.B)) return;
+  $('err').innerHTML = '';
+  busy('Route berekenen…');
+  try {
+    const levels = fallbackLevels();
+    let gj = null, used = null, parts = 1;
+    for (let i = 0; i < levels.length; i++) {
+      if (i) busy(`Route te zwaar, opnieuw met lichtere voorkeuren (${i}/${levels.length - 1})…`);
+      try { gj = await fetchRoute(levels[i]); used = levels[i]; break; }
+      catch (e) { if (!e.heavy) throw e; }
+    }
+    if (!gj) ({gj, used, parts} = await splitRoute(levels));
+    route = parseRoute(gj); route.used = used; route.gj = gj; prog = null; offCount = 0; isOff = false; resetSave();
+    drawRoute(); analyseSlopes(); renderStats(); fitRoute();
+    $('resSec').hidden = false;
+    $('altN').textContent = altIdx ? `(${altIdx + 1}/4)` : '';
+    if (parts > 1 || used !== levels[0]) {
+      const how = parts > 1 ? `De rit was te lang voor één berekening en is in ${parts} delen berekend en samengevoegd. ` : 'Met je eigen voorkeuren duurde de berekening te lang voor de server. ';
+      const pref = used !== levels[0] ? `Dit is de route die het best aansluit, berekend met ${esc(prefTxt(used))}.` : 'Alle delen gebruiken je eigen voorkeuren.';
+      $('err').innerHTML = `<div class="msg info"><b>Aangepaste route.</b> ${how}${pref} Stukken boven je eigen hellingsgrens zijn nog steeds aangeduid.</div>`;
+    }
+    busy();
+    loadWeather();
+  } catch (e) {
+    busy();
+    showErr(e.message && !/Failed to fetch|NetworkError|Load failed/i.test(e.message) ? e.message : 'Geen verbinding met de routeserver. Controleer je internet en probeer opnieuw.');
+  }
+}
+$('go').addEventListener('click', () => { altIdx = 0; calc(); });
+$('alt').addEventListener('click', () => { altIdx = (altIdx + 1) % 4; calc(); });
+function showErr(m) { $('err').innerHTML = `<div class="msg">${esc(m)}</div>`; openPanel(); }
+function busy(m) { const b = $('busy'); b.textContent = m || ''; b.classList.toggle('on', !!m); }
+
+/* ---------- route ontleden ---------- */
+function hav(a, b, c, d) { const R = 6371000, r = Math.PI / 180, x = (c - a) * r, y = (d - b) * r; const h = Math.sin(x / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin(y / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); }
+function tagsOf(s) { const o = {}; s.split(' ').forEach(kv => { const i = kv.indexOf('='); if (i > 0) o[kv.slice(0, i)] = kv.slice(i + 1); }); return o; }
+function classify(t) {
+  const hw = t.highway || '';
+  const track = /^(track|opposite_track)$/.test(t.cycleway) || /track/.test(t['cycleway:right'] || '') || /track/.test(t['cycleway:left'] || '') || t['cycleway:both'] === 'track';
+  const lane = !!(t.cycleway && !/^(no|none)$/.test(t.cycleway)) || /lane/.test((t['cycleway:right'] || '') + (t['cycleway:left'] || '') + (t['cycleway:both'] || ''));
+  const bikeway = hw === 'cycleway' || /yes|designated/.test(t.cyclestreet || '') || /yes|designated/.test(t.bicycle_road || '') || (/^(path|footway|track|bridleway)$/.test(hw) && t.bicycle === 'designated');
+  const tc = +(t.estimated_traffic_class || 0), sp = +(t.maxspeed || 0);
+  let cat;
+  if (bikeway) cat = 'fiets';
+  else if (/^(living_street|residential|service|track|path|footway|bridleway|road|pedestrian)$/.test(hw) || /^(no|agricultural|destination)$/.test(t.motor_vehicle || '')) cat = tc >= 4 ? 'gemengd' : 'luw';
+  else if (hw === 'unclassified') cat = (tc >= 4 || sp >= 70) ? 'gemengd' : 'luw';
+  else if (/^(tertiary|secondary|primary|trunk)/.test(hw)) cat = track ? 'fiets' : (lane || /^tertiary/.test(hw)) ? 'gemengd' : 'druk';
+  else if (hw === 'steps') cat = 'gemengd';
+  else cat = 'luw';
+  const s = t.surface || '';
+  const rough = /^(ground|dirt|grass|sand|mud|earth|clay|rock|stone|pebblestone|grass_paver|gravel|unpaved|compacted|fine_gravel)$/.test(s) || /grade[345]/.test(t.tracktype || '') || (/^(track|path|bridleway)$/.test(hw) && !s && !/grade1/.test(t.tracktype || ''));
+  const cobble = /^(cobblestone|sett)$/.test(s);
+  const net = t.route_bicycle_rcn === 'yes' ? 'kp' : (t.route_bicycle_ncn === 'yes' || t.route_bicycle_icn === 'yes' || t.route_bicycle_lcn === 'yes') ? 'net' : '';
+  return {cat, rough, cobble, net};
+}
+function parseRoute(gj) {
+  const f = gj.features[0], p = f.properties, c = f.geometry.coordinates;
+  const lat = [], lon = [], ele = [], d = [0];
+  c.forEach((q, i) => { lon.push(q[0]); lat.push(q[1]); ele.push(q.length > 2 ? q[2] : null); if (i) d.push(d[i - 1] + hav(lat[i - 1], lon[i - 1], lat[i], lon[i])); });
+  // vul ontbrekende hoogtes aan
+  for (let i = 0; i < ele.length; i++) if (ele[i] == null) ele[i] = i ? ele[i - 1] : (ele.find(e => e != null) ?? 0);
+  // wegtypes per stuk (messages: elke rij sluit een stuk af, met lengte in m)
+  const segs = []; let acc = 0;
+  (p.messages || []).slice(1).forEach(r => { const len = +r[3]; segs.push({from: acc, to: acc + len, ...classify(tagsOf(r[9] || ''))}); acc += len; });
+  const total = d[d.length - 1], scale = acc > 0 ? total / acc : 1;
+  segs.forEach(s => { s.from *= scale; s.to *= scale; });
+  const cls = new Array(lat.length); let si = 0;
+  for (let i = 0; i < lat.length; i++) {
+    const mid = i < lat.length - 1 ? (d[i] + d[i + 1]) / 2 : d[i];
+    while (si < segs.length - 1 && segs[si].to < mid) si++;
+    cls[i] = segs[si] || {cat: 'luw', rough: false, cobble: false, net: ''};
+  }
+  return {lat, lon, ele, d, total, cls, segs, ascend: +p['filtered ascend'] || 0};
+}
+
+/* ---------- hellingen ---------- */
+const STEP = 20;
+function analyseSlopes() {
+  const R = route, n = Math.max(2, Math.floor(R.total / STEP) + 1), e = new Array(n), x = new Array(n);
+  let j = 0;
+  for (let i = 0; i < n; i++) {
+    const s = Math.min(i * STEP, R.total); x[i] = s;
+    while (j < R.d.length - 2 && R.d[j + 1] < s) j++;
+    const span = R.d[j + 1] - R.d[j] || 1, t = Math.min(1, Math.max(0, (s - R.d[j]) / span));
+    e[i] = R.ele[j] + (R.ele[j + 1] - R.ele[j]) * t;
+  }
+  // gladstrijken (±60 m) tegen afrondingsruis
+  const sm = e.map((_, i) => { let a = 0, c = 0; for (let k = -3; k <= 3; k++) { const q = i + k; if (q >= 0 && q < n) { a += e[q]; c++; } } return a / c; });
+  const K = 3, g = sm.map((_, i) => { const a = Math.max(0, i - K), b = Math.min(n - 1, i + K); return b > a ? (sm[b] - sm[a]) / ((b - a) * STEP) * 100 : 0; });
+  // afdaling met 3 m hysterese
+  let desc = 0, ref = sm[0];
+  for (let i = 1; i < n; i++) { if (sm[i] > ref) ref = sm[i]; else if (ref - sm[i] >= 3) { desc += ref - sm[i]; ref = sm[i]; } }
+  // overschrijdingen
+  const upL = S.up >= 20 ? Infinity : S.up, dnL = S.down >= 20 ? Infinity : S.down, viol = [];
+  let cur = null;
+  for (let i = 0; i < n; i++) {
+    const type = g[i] > upL ? 'up' : g[i] < -dnL ? 'down' : null;
+    if (type && cur && cur.type === type) { cur.to = i; cur.max = type === 'up' ? Math.max(cur.max, g[i]) : Math.min(cur.max, g[i]); }
+    else { if (cur) viol.push(cur); cur = type ? {type, from: i, to: i, max: g[i]} : null; }
+  }
+  if (cur) viol.push(cur);
+  R.viol = viol.filter(v => (v.to - v.from) * STEP >= 40).map(v => ({...v, len: (v.to - v.from + 1) * STEP, dh: sm[v.to] - sm[v.from], km: x[v.from] / 1000}));
+  R.prof = {x, e: sm, g}; R.descend = desc;
+  R.minE = Math.min(...sm); R.maxE = Math.max(...sm);
+  drawViol(); renderProfile(); if (S.color === 'slope') drawRoute();
+}
+
+/* ---------- tekenen ---------- */
+const CAT = {fiets: ['Fietspad', '#0b5e34'], luw: ['Autoluw', '#3fae63'], gemengd: ['Gemengd verkeer', '#e8890c'], druk: ['Druk, geen fietspad', '#cf2a1f']};
+const slopeCol = g => { const a = Math.abs(g); if (g >= 0) return a < 2 ? '#2457d6' : a < 4 ? '#f2b705' : a < 6 ? '#f06e14' : '#c8141e'; return a < 2 ? '#2457d6' : a < 4 ? '#58b96f' : '#0b7a3c'; };
+function idxAt(dist) { const d = route.d; let lo = 0, hi = d.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (d[m] < dist) lo = m; else hi = m; } return lo; }
+function gradAt(dist) { const P = route.prof; if (!P) return 0; return P.g[Math.min(P.g.length - 1, Math.round(dist / STEP))]; }
+function drawRoute() {
+  routeLayer.clearLayers();
+  const R = route; if (!R) return;
+  const colOf = i => S.color === 'slope' ? slopeCol(gradAt(R.d[i])) : CAT[R.cls[i].cat][1];
+  const ll = R.lat.map((la, i) => [la, R.lon[i]]);
+  L.polyline(ll, {color: '#fff', weight: 9, opacity: .9}).addTo(routeLayer);
+  let start = 0, col = colOf(0);
+  for (let i = 1; i < ll.length; i++) {
+    const c = i < ll.length - 1 ? colOf(i) : null;
+    if (c !== col) { L.polyline(ll.slice(start, i + 1), {color: col, weight: 5, opacity: 1}).addTo(routeLayer); start = i; col = c; }
+  }
+  if (S.color === 'type') {
+    // onverharde stukken gestippeld
+    let s0 = -1;
+    for (let i = 0; i < ll.length; i++) {
+      const r = R.cls[i].rough && i < ll.length - 1;
+      if (r && s0 < 0) s0 = i; else if (!r && s0 >= 0) { L.polyline(ll.slice(s0, i + 1), {color: '#5b3a1a', weight: 2.5, dashArray: '3 6', opacity: .95}).addTo(routeLayer); s0 = -1; }
+    }
+  }
+  renderLegend();
+}
+function drawViol() {
+  violLayer.clearLayers();
+  route.viol.forEach((v, k) => {
+    const i = idxAt((v.from + v.to) / 2 * STEP);
+    L.marker([route.lat[i], route.lon[i]], {icon: L.divIcon({className: '', html: `<div class="vmark">!</div>`, iconSize: [22, 22], iconAnchor: [11, 11]}), title: 'Te steil'})
+      .bindPopup(`<b>${v.type === 'up' ? 'Helling' : 'Afdaling'} boven je grens</b><br>max. ${nf1.format(Math.abs(v.max))} % over ${nf0.format(v.len)} m (${nf0.format(Math.abs(v.dh))} m hoogteverschil)<br>bij km ${nf1.format(v.km)}`).addTo(violLayer);
+  });
+}
+function renderLegend() {
+  $('legend').innerHTML = S.color === 'type'
+    ? Object.values(CAT).map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('') + '<span><i style="background:repeating-linear-gradient(90deg,#5b3a1a 0 3px,transparent 3px 8px)"></i>Onverhard</span>'
+    : [['vlak < 2 %', '#2457d6'], ['2–4 %', '#f2b705'], ['4–6 %', '#f06e14'], ['≥ 6 %', '#c8141e'], ['daling 2–4 %', '#58b96f'], ['daling ≥ 4 %', '#0b7a3c']].map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('');
+}
+['type', 'slope'].forEach(m => $(m === 'type' ? 'cmType' : 'cmSlope').addEventListener('click', () => {
+  S.color = m; store.set('color', m); $('cmType').setAttribute('aria-pressed', m === 'type'); $('cmSlope').setAttribute('aria-pressed', m === 'slope'); drawRoute();
+}));
+function fitRoute() { const b = L.latLngBounds(route.lat.map((la, i) => [la, route.lon[i]])); const small = innerWidth < 900; map.fitBounds(b, {paddingTopLeft: [30, 30], paddingBottomRight: [30, small ? 90 : 30]}); if (small) closePanel(); }
+const hm = s => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} u ${String(m % 60).padStart(2, '0')}`; };
+function renderStats() {
+  const R = route, km = R.total / 1000, sum = {fiets: 0, luw: 0, gemengd: 0, druk: 0};
+  let kp = 0, net = 0, rough = 0, cob = 0;
+  R.segs.forEach(s => { const L_ = s.to - s.from; sum[s.cat] += L_; if (s.net === 'kp') kp += L_; if (s.net) net += L_; if (s.rough) rough += L_; if (s.cobble) cob += L_; });
+  const tot = R.total || 1, pct = v => Math.round(v / tot * 100);
+  const time = R.total / (S.speed / 3.6);
+  $('figs').innerHTML = [
+    [nf1.format(km) + ' km', 'afstand'], [hm(time), `aan ${S.speed} km/u`], [`${nf0.format(R.ascend)}<small style="font-size:16px;color:var(--muted)"> / ${nf0.format(R.descend)}</small> m`, 'stijgen / dalen'],
+    [pct(sum.fiets + sum.luw) + ' %', 'rustig'], [pct(kp) + ' %', 'via knooppunten'],
+    [R.viol.length ? `<span style="color:var(--red)">${R.viol.length}</span>` : '0', 'te steile stukken']
+  ].map(([b, s]) => `<div><b>${b}</b><span>${s}</span></div>`).join('');
+  const rows = [['Fietspad', sum.fiets, CAT.fiets[1]], ['Autoluw', sum.luw, CAT.luw[1]], ['Gemengd verkeer', sum.gemengd, CAT.gemengd[1]], ['Druk, geen fietspad', sum.druk, CAT.druk[1]], ['Op knooppunten', kp, '#0b5e34'], ['Fietsnetwerk totaal', net, '#6a9f80'], ['Onverhard', rough, '#7a5530'], ['Kasseien', cob, '#8a8a8a']];
+  // twee rubrieken: type weg (samen 100 %) en netwerk/wegdek, gescheiden door een dun lijntje
+  const bar = ([n, v, c]) => `<div class="bar"><span>${n}</span><i><em style="width:${pct(v)}%;background:${c}"></em></i><b>${pct(v)} %</b></div>`;
+  $('bars').innerHTML = '<h4 class="barh">Type weg</h4>' + rows.slice(0, 4).map(bar).join('') +
+    '<hr class="barsep"><h4 class="barh">Knooppunten en wegdek</h4>' + rows.slice(4).filter((r, i) => i < 1 || r[1] > 0).map(bar).join('') +
+    slopeSection(R, pct, bar);
+  $('headTitle').textContent = `${nf1.format(km)} km · ${pct(sum.fiets + sum.luw)} % rustig · ${pct(kp)} % knp`;
+  renderViolList();
+}
+// derde rubriek: verdeling van de route over hellingsklassen (zelfde kleuren als het hoogteprofiel)
+function slopeSection(R, pct, bar) {
+  const P = R.prof; if (!P || !P.g.length) return '';
+  const cls = [['Vlak (< 2 %)', g => Math.abs(g) < 2, '#2457d6'], ['Stijgen 2–4 %', g => g >= 2 && g < 4, '#f2b705'], ['Stijgen 4–6 %', g => g >= 4 && g < 6, '#f06e14'],
+    ['Stijgen ≥ 6 %', g => g >= 6, '#c8141e'], ['Dalen 2–4 %', g => g <= -2 && g > -4, '#58b96f'], ['Dalen ≥ 4 %', g => g <= -4, '#0b7a3c']];
+  const n = P.g.length, rows = cls.map(([name, f, col]) => [name, P.g.filter(f).length / n * R.total, col]);
+  const maxUp = Math.max(0, ...P.g), maxDn = Math.max(0, ...P.g.map(g => -g));
+  const over = (R.viol || []).reduce((a, v) => a + v.len, 0);
+  const note = `Steilste klim ${nf1.format(maxUp)} % · steilste afdaling ${nf1.format(maxDn)} %` +
+    (over ? ` · <b style="color:var(--red)">${nf0.format(over)} m boven je grens</b>` : ' · niets boven je grens');
+  return '<hr class="barsep"><h4 class="barh">Hellingen</h4>' + rows.filter((r, i) => i === 0 || r[1] > 0).map(bar).join('') + `<p class="hint" style="margin-top:6px">${note}</p>`;
+}
+function renderViolList() {
+  const R = route, box = $('violBox');
+  if (!R.viol.length) { box.innerHTML = `<p class="hint">Geen stukken boven je grenzen (${limTxt(S.up)} stijgen, ${limTxt(S.down)} dalen).</p>`; return; }
+  box.innerHTML = `<h3 style="font-size:18px;margin-top:12px">Boven je grens</h3><ul class="viol">` + R.viol.map((v, k) =>
+    `<li><button data-k="${k}"><b>${nf1.format(Math.abs(v.max))} %</b><span>${v.type === 'up' ? 'helling' : 'afdaling'}, ${nf0.format(v.len)} m bij km ${nf1.format(v.km)}</span></button></li>`).join('') + '</ul><p class="hint">De server vermijdt zulke stukken waar het kan. Blijven ze staan, dan is er in de buurt geen vlakker alternatief, of zit de afwijking in de hoogtedata.</p>';
+  box.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    const v = R.viol[+b.dataset.k], i = idxAt((v.from + v.to) / 2 * STEP); map.setView([R.lat[i], R.lon[i]], 16); if (innerWidth < 900) closePanel();
+  }));
+}
+
+/* ---------- hoogteprofiel ---------- */
+const svg = $('profSvg');
+function renderProfile() {
+  const P = route && route.prof; if (!P) return;
+  const W = svg.clientWidth, H = svg.clientHeight; if (!W || !H) return;
+  const padL = 34, padB = 18, padT = 6, w = W - padL - 4, h = H - padB - padT;
+  const lo = Math.floor(route.minE / 10) * 10, hi = Math.max(lo + 20, Math.ceil(route.maxE / 10) * 10), X = s => padL + s / route.total * w, Y = e => padT + h - (e - lo) / (hi - lo) * h;
+  // vlakken per hellingsklasse, aaneengesloten stukken samen
+  let bands = '';
+  const n = P.x.length, base = (padT + h).toFixed(1);
+  for (let i = 0; i < n - 1;) {
+    const c = slopeCol(P.g[i]); let j = i + 1;
+    while (j < n - 1 && slopeCol(P.g[j]) === c) j++;
+    let d = `M${X(P.x[i]).toFixed(1)} ${base}`;
+    for (let k = i; k <= j; k++) d += ` L${X(P.x[k]).toFixed(1)} ${Y(P.e[k]).toFixed(1)}`;
+    bands += `<path d="${d} L${X(P.x[j]).toFixed(1)} ${base}Z" fill="${c}" opacity=".85"/>`;
+    i = j;
+  }
+  const line = P.x.map((s, i) => `${i ? 'L' : 'M'}${X(s).toFixed(1)} ${Y(P.e[i]).toFixed(1)}`).join('');
+  const viol = route.viol.map(v => `<rect x="${X(P.x[v.from]).toFixed(1)}" y="${padT}" width="${Math.max(2, X(P.x[v.to]) - X(P.x[v.from])).toFixed(1)}" height="${h}" fill="var(--red)" opacity=".18"/>`).join('');
+  const km = route.total / 1000, tick = km > 150 ? 50 : km > 60 ? 20 : km > 25 ? 10 : km > 10 ? 5 : km > 4 ? 2 : 1;
+  let ticks = '';
+  for (let k = 0; k <= km; k += tick) ticks += `<text x="${X(k * 1000).toFixed(1)}" y="${H - 4}" font-size="11" fill="var(--muted)" text-anchor="middle">${k}</text>`;
+  const eTicks = [lo, hi].map(e => `<text x="${padL - 4}" y="${(Y(e) + 4).toFixed(1)}" font-size="11" fill="var(--muted)" text-anchor="end">${e}</text><line x1="${padL}" x2="${W - 4}" y1="${Y(e).toFixed(1)}" y2="${Y(e).toFixed(1)}" stroke="var(--line)"/>`).join('');
+  svg.innerHTML = eTicks + bands + viol + `<path d="${line}" fill="none" stroke="var(--ink)" stroke-width="1.4"/>` + ticks + `<text x="${W - 4}" y="${H - 4}" font-size="11" fill="var(--muted)" text-anchor="end">km</text><line id="cur" x1="0" x2="0" y1="${padT}" y2="${padT + h}" stroke="var(--ink)" stroke-width="1.5" visibility="hidden"/>`;
+  svg._geo = {padL, w};
+}
+const profRO = new ResizeObserver(() => renderProfile()); profRO.observe($('prof'));
+function profMove(ev) {
+  if (!route || !svg._geo) return;
+  const r = svg.getBoundingClientRect(), {padL, w} = svg._geo;
+  const s = Math.min(route.total, Math.max(0, (ev.clientX - r.left - padL) / w * route.total));
+  const i = idxAt(s), P = route.prof, k = Math.min(P.e.length - 1, Math.round(s / STEP));
+  const cur = svg.querySelector('#cur'); if (cur) { cur.setAttribute('x1', ev.clientX - r.left); cur.setAttribute('x2', ev.clientX - r.left); cur.setAttribute('visibility', 'visible'); }
+  hover.setLatLng([route.lat[i], route.lon[i]]); if (!map.hasLayer(hover)) hover.addTo(map);
+  $('proftip').textContent = `km ${nf1.format(s / 1000)} · ${nf0.format(P.e[k])} m · helling ${nf1.format(P.g[k])} % · ${CAT[route.cls[i].cat][0].toLowerCase()}${route.cls[i].net === 'kp' ? ', knooppunt' : ''}`;
+}
+$('prof').addEventListener('pointermove', profMove);
+$('prof').addEventListener('pointerdown', profMove);
+
+/* ---------- weer ---------- */
+const WMO = c => c === 0 ? 'helder' : c <= 2 ? 'licht bewolkt' : c === 3 ? 'bewolkt' : c <= 48 ? 'mist' : c <= 55 ? 'motregen' : c <= 57 ? 'ijzel (motregen)' : c <= 65 ? 'regen' : c <= 67 ? 'ijzel' : c <= 77 ? 'sneeuw' : c <= 82 ? 'regenbuien' : c <= 86 ? 'sneeuwbuien' : 'onweer';
+const RIDE = 0.6; // wind op fietshoogte (1,5 m) ≈ 0,6 × wind op 10 m: ln(1,5/0,1)/ln(10/0,1) = 2,71/4,61 = 0,59 (open landbouwgebied, z0 = 0,1 m)
+// droog weer: symbool uit zonneschijnduur en lage/middelhoge bewolking (niet de totale bewolking, waarin ook dunne sluierwolken meetellen)
+function skyCode(code, day, sun, low, mid, high) {
+  code = +code;
+  if (code >= 45 || low == null) return {code, veil: false};
+  const eff = 100 - (100 - (low || 0)) * (100 - (mid || 0)) / 100;
+  let c;
+  if (day && sun != null && sun >= 0.1) c = sun >= 0.75 ? 0 : sun >= 0.4 ? 1 : 2;
+  else c = eff >= 70 ? 3 : eff >= 30 ? 2 : eff >= 10 ? 1 : 0;
+  return {code: c, veil: (high || 0) >= 50 && c < 3};
+}
+function wxText(c, day, veil, short) {
+  c = +c; if (c > 3) return WMO(c);
+  const t = [day ? 'zonnig' : 'helder', day ? 'vrij zonnig' : 'vrij helder', day ? 'zon en wolken' : 'half bewolkt', 'bewolkt'][c];
+  return veil ? t + (short ? ', sluier' : ', sluierwolken') : t;
+}
+const DIRS = ['N', 'NNO', 'NO', 'ONO', 'O', 'OZO', 'ZO', 'ZZO', 'Z', 'ZZW', 'ZW', 'WZW', 'W', 'WNW', 'NW', 'NNW'];
+const dirName = d => DIRS[Math.round(((d % 360) + 360) % 360 / 22.5) % 16];
+function bearingAt(s) {
+  const a = idxAt(Math.max(0, s - 200)), b = Math.min(route.d.length - 1, idxAt(Math.min(route.total, s + 200)) + 1), r = Math.PI / 180;
+  const y = Math.sin((route.lon[b] - route.lon[a]) * r) * Math.cos(route.lat[b] * r);
+  const x = Math.cos(route.lat[a] * r) * Math.sin(route.lat[b] * r) - Math.sin(route.lat[a] * r) * Math.cos(route.lat[b] * r) * Math.cos((route.lon[b] - route.lon[a]) * r);
+  return (Math.atan2(y, x) / r + 360) % 360;
+}
+function arrowSvg(dir, col, size, onMap) { // pijl wijst waar de wind naartoe waait; op de kaart + draaiing van de kaart
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" ${onMap ? `class="maparrow" style="--a:${(dir + 180) % 360}deg"` : `style="transform:rotate(${(dir + 180) % 360}deg)"`}><path d="M12 2l6 9h-4v11h-4V11H6z" fill="${col}" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/></svg>`;
+}
+// gekleurde weersymbolen (WMO-code), 24x24
+const WX = {
+  sun: (x, y, k) => `<g transform="translate(${x} ${y}) scale(${k})"><g stroke="#f5a900" stroke-width="1.8" stroke-linecap="round">${[0,45,90,135,180,225,270,315].map(a => `<line x1="0" y1="-7.2" x2="0" y2="-9.6" transform="rotate(${a})"/>`).join('')}</g><circle r="4.8" fill="#ffc21a" stroke="#f5a900" stroke-width="1"/></g>`,
+  moon: (x, y, k) => `<g transform="translate(${x} ${y}) scale(${k})"><path d="M2.5-7.5a7.5 7.5 0 1 0 5 12.6A6 6 0 0 1 2.5-7.5z" fill="#f4d36b" stroke="#c9a53a" stroke-width="1"/></g>`,
+  cloud: (x, y, k, c) => `<g transform="translate(${x} ${y}) scale(${k})"><g fill="${c === 'dark' ? '#5f6d7e' : c === 'mid' ? '#9aa7b6' : '#dfe6ee'}" stroke="${c === 'dark' ? '#46525f' : c === 'mid' ? '#7a8796' : '#9aa7b6'}" stroke-width="1"><path d="M6.5 18h11a4 4 0 0 0 .4-7.98A5.6 5.6 0 0 0 7.2 9.6 4.2 4.2 0 0 0 6.5 18z"/></g></g>`,
+  drops: (n, col, only) => [[8, 0], [12, 1], [16, 0]].slice(0, n).filter((_, i) => !only || only.includes(i)).map(([x, o]) => `<line x1="${x + 1}" y1="${18.5 + o}" x2="${x - .3}" y2="${21.8 + o}" stroke="${col || '#2a6fd6'}" stroke-width="1.9" stroke-linecap="round"/>`).join(''),
+  flakes: (n, only) => [[8, 20.2], [12.5, 21.6], [17, 20.2]].slice(0, n).filter((_, i) => !only || only.includes(i)).map(([x, y]) => `<g stroke="#3d8be0" stroke-width="1.3" stroke-linecap="round"><line x1="${x - 1.7}" y1="${y}" x2="${x + 1.7}" y2="${y}"/><line x1="${x - .85}" y1="${y - 1.5}" x2="${x + .85}" y2="${y + 1.5}"/><line x1="${x - .85}" y1="${y + 1.5}" x2="${x + .85}" y2="${y - 1.5}"/></g>`).join(''),
+  bolt: () => '<path d="M12.6 15.2l-2.6 4.3h2.3l-1.4 4 4.2-5.4h-2.4l1.6-2.9z" fill="#ffc21a" stroke="#d99a00" stroke-width=".7" stroke-linejoin="round"/>',
+  veil: () => '<g stroke="#aab6c4" stroke-width="1.7" stroke-linecap="round"><line x1="2.5" y1="16.5" x2="14" y2="16.5"/><line x1="8" y1="20" x2="21.5" y2="20"/></g>',
+  fog: () => '<g stroke="#9aa7b6" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="19" x2="20" y2="19"/><line x1="6" y1="22" x2="18" y2="22"/></g>'
+};
+function wxIcon(code, day, size, veil) {
+  const c = +code, sky = (x, y, k) => day ? WX.sun(x, y, k) : WX.moon(x, y, k);
+  let g;
+  if (c === 0) g = veil ? sky(12, 10, .9) + WX.veil() : sky(12, 12, 1);
+  else if (c === 1) g = sky(9.5, 9.5, .85) + WX.cloud(7, 7, .7, 'light');
+  else if (c <= 2) g = sky(8.5, 8.5, .72) + WX.cloud(1.5, 2, .95, 'light');
+  else if (c === 3) g = WX.cloud(0, 0, 1, 'mid');
+  else if (c <= 48) g = WX.cloud(0, -3, 1, 'mid') + WX.fog();
+  else if (c <= 55) g = WX.cloud(0, -3, 1, 'mid') + WX.drops(2, '#5b95e0');
+  else if (c <= 57 || c === 66 || c === 67) g = WX.cloud(0, -3, 1, 'mid') + WX.drops(2, '#5fb8e6') + WX.flakes(3, [2]);
+  else if (c <= 65) g = WX.cloud(0, -3, 1, 'dark') + WX.drops(3);
+  else if (c <= 77) g = WX.cloud(0, -3, 1, 'mid') + WX.flakes(3);
+  else if (c <= 82) g = sky(7, 6, .6) + WX.cloud(1, -2, .95, 'mid') + WX.drops(3);
+  else if (c <= 86) g = sky(7, 6, .6) + WX.cloud(1, -2, .95, 'mid') + WX.flakes(3);
+  else g = WX.cloud(0, -3, 1, 'dark') + WX.drops(3, null, [0, 2]) + WX.bolt();
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" role="img" aria-label="${wxText(c, day, veil)}">${g}</svg>`;
+}
+let wxToken = 0;
+async function loadWeather(quiet) { // quiet: stil vernieuwen, oude verwachting blijft staan tot de nieuwe binnen is
+  if (!route) return;
+  const token = ++wxToken, R = route;
+  if (!quiet) { lastWx = null; wxLayer.clearLayers(); $('wxSec').hidden = false; $('wxBody').innerHTML = '<p class="hint">Weersvoorspelling ophalen…</p>'; }
+  const dep = $('dep').value ? new Date($('dep').value) : new Date(), v = S.speed / 3.6;
+  const N = Math.min(24, Math.max(2, Math.round(R.total / 5000) + 1)), pts = [];
+  for (let k = 0; k < N; k++) { const s = R.total * k / (N - 1), i = idxAt(s); pts.push({s, lat: R.lat[i], lon: R.lon[i], eta: new Date(+dep + s / v * 1000)}); }
+  const now = Date.now(), lastEta = +pts[N - 1].eta;
+  if (lastEta > now + 15.5 * 864e5) { if (quiet) return; $('wxBody').innerHTML = '<p class="hint">Er is nog geen voorspelling: dat kan tot 16 dagen vooruit.</p>'; return; }
+  const days = Math.min(16, Math.max(1, Math.ceil((lastEta - now) / 864e5) + 1)), past = +dep < now ? Math.min(3, Math.ceil((now - dep) / 864e5) + 1) : 0;
+  const url = extra => 'https://api.open-meteo.com/v1/forecast?latitude=' + pts.map(p => p.lat.toFixed(4)).join(',') + '&longitude=' + pts.map(p => p.lon.toFixed(4)).join(',') +
+    '&hourly=temperature_2m,precipitation,precipitation_probability,snowfall,weather_code,is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m' + extra + '&timeformat=unixtime&timezone=auto' +
+    `&forecast_days=${days}` + (past ? `&past_days=${past}` : '');
+  try {
+    let res = await (await fetch(url(',sunshine_duration,cloud_cover_low,cloud_cover_mid,cloud_cover_high'))).json(); if (token !== wxToken) return;
+    if (res.error) { res = await (await fetch(url(''))).json(); if (token !== wxToken) return; } // reserve: zonder de extra velden
+    if (res.error) throw new Error(res.reason);
+    if (!Array.isArray(res)) res = [res];
+    const rows = pts.map((p, k) => {
+      const H = res[k].hourly, t = +p.eta / 1000; let bi = 0, bd = Infinity;
+      H.time.forEach((x, i) => { const dd = Math.abs(x - t); if (dd < bd) { bd = dd; bi = i; } });
+      const ws10 = H.wind_speed_10m[bi], ws = ws10 * RIDE, wd = H.wind_direction_10m[bi], br = bearingAt(p.s), ang = (wd - br) * Math.PI / 180;
+      const day = H.is_day ? H.is_day[bi] !== 0 : true;
+      // zonneschijnduur is een som over het voorbije uur: gemiddelde van uur bi en bi+1 = het uur rond het tijdstip
+      const sd = H.sunshine_duration, sun = sd && sd[bi] != null ? ((sd[bi] || 0) + (sd[bi + 1] ?? sd[bi] ?? 0)) / 7200 : null;
+      const sky = skyCode(H.weather_code[bi], day, sun, H.cloud_cover_low && H.cloud_cover_low[bi], H.cloud_cover_mid && H.cloud_cover_mid[bi], H.cloud_cover_high && H.cloud_cover_high[bi]);
+      return {...p, off: res[k].utc_offset_seconds, temp: H.temperature_2m[bi], pr: H.precipitation[bi] || 0, prob: H.precipitation_probability[bi], snow: (H.snowfall[bi] || 0) > 0, code: sky.code, veil: sky.veil, day, ws, ws10, wd, gust: H.wind_gusts_10m[bi] * RIDE, head: ws * Math.cos(ang), cross: Math.abs(ws * Math.sin(ang))};
+    });
+    renderWeather(rows);
+  } catch (e) {
+    if (token !== wxToken) return;
+    if (quiet) { if (lastWx) lastWx.at = new Date(Date.now() - 55 * 60000); return; } // stil opnieuw proberen na 5 minuten
+    $('wxBody').innerHTML = '<p class="hint">Weersvoorspelling ophalen mislukt. Probeer later opnieuw.</p>';
+  }
+}
+const localTime = (d, off) => { const x = new Date(+d + off * 1000); return String(x.getUTCHours()).padStart(2, '0') + ':' + String(x.getUTCMinutes()).padStart(2, '0'); };
+const windTag = r => r.head > 3 ? '<span class="tag h">tegen</span>' : r.head < -3 ? '<span class="tag t">mee</span>' : '<span class="tag c">zij</span>';
+let lastWx = null;
+function renderWeather(rows) {
+  lastWx = {rows, at: new Date()};
+  wxLayer.clearLayers();
+  rows.forEach(r => {
+    const col = r.head > 3 ? '#cf2a1f' : r.head < -3 ? '#159447' : '#55636b';
+    const html = `<div class="wmark">${arrowSvg(r.wd, col, 30, true)}<span class="ws">${wxIcon(r.code, r.day, 26, r.veil)}${Math.round(r.ws)}</span></div>`;
+    L.marker([r.lat, r.lon], {icon: L.divIcon({className: '', html, iconSize: [44, 54], iconAnchor: [-4, 27]}), interactive: true, keyboard: false})
+      .bindPopup(`<b>km ${nf1.format(r.s / 1000)} · ${localTime(r.eta, r.off)}</b><br><span style="display:inline-flex;align-items:center;gap:4px">${wxIcon(r.code, r.day, 28, r.veil)}${wxText(r.code, r.day, r.veil)}, ${nf1.format(r.temp)} °C</span><br>Neerslag ${nf1.format(r.pr)} mm/u (kans ${r.prob ?? '–'} %)<br>Wind op fietshoogte uit ${dirName(r.wd)} ${nf0.format(r.ws)} km/u<br>${r.head > 3 ? 'Tegenwind' : r.head < -3 ? 'Meewind' : 'Zijwind'} ${nf0.format(Math.abs(r.head))} km/u, stoten ${nf0.format(r.gust)} km/u`).addTo(wxLayer);
+  });
+  const avgHead = rows.reduce((a, r) => a + r.head, 0) / rows.length, maxProb = Math.max(...rows.map(r => r.prob || 0)), sumPr = rows.reduce((a, r) => a + r.pr, 0), snow = rows.some(r => r.snow);
+  const maxG = Math.max(...rows.map(r => r.gust)), tMin = Math.min(...rows.map(r => r.temp)), tMax = Math.max(...rows.map(r => r.temp));
+  const windS = avgHead > 2.5 ? `gemiddeld <b>${nf0.format(avgHead)} km/u tegenwind</b>` : avgHead < -2.5 ? `gemiddeld <b>${nf0.format(-avgHead)} km/u meewind</b>` : 'vooral <b>zijwind</b> of weinig wind';
+  const rainS = snow ? '<b>sneeuw</b> mogelijk' : maxProb >= 60 || sumPr > 1 ? `<b>regen waarschijnlijk</b> (kans tot ${maxProb} %)` : maxProb >= 30 ? `kans op een bui tot ${maxProb} %` : 'waarschijnlijk droog';
+  const at = lastWx.at;
+  $('wxBody').innerHTML = `<p class="hint" style="margin:0 0 4px">Verwachting van ${pad2(at.getHours())}:${pad2(at.getMinutes())} · wordt elk uur vernieuwd</p><p class="wxsum">Onderweg ${windS}, ${rainS}. ${Math.round(tMax) - Math.round(tMin) >= 1 ? nf0.format(tMin) + ' tot ' + nf0.format(tMax) : nf0.format(tMin)} °C, windstoten tot ${nf0.format(maxG)} km/u.</p>
+  <div style="overflow-x:auto"><table class="wx"><thead><tr><th>km</th><th>uur</th><th>weer</th><th class="n">°C</th><th class="n">mm</th><th>wind (km/u)</th></tr></thead><tbody>` +
+    rows.map(r => `<tr><td>${nf0.format(r.s / 1000)}</td><td>${localTime(r.eta, r.off)}</td><td><span class="wxc">${wxIcon(r.code, r.day, 24, r.veil)}${wxText(r.code, r.day, r.veil, true)}</span></td><td class="n">${nf0.format(r.temp)}</td><td class="n">${r.pr ? nf1.format(r.pr) : '0'}</td><td><span class="wind">${arrowSvg(r.wd, '#55636b', 16)}${nf0.format(r.ws)} ${windTag(r)}</span></td></tr>`).join('') +
+    `</tbody></table></div><p class="hint">Uren volgen uit je vertrektijd en gemiddelde snelheid. Pijlen tonen waar de wind naartoe waait: rood is tegenwind, groen meewind. Wind en stoten op fietshoogte; in de luwte nog minder.</p>`;
+}
+// verwachting ouder dan een uur: stil vernieuwen (ook als de app terug geopend wordt)
+const wxStale = () => route && lastWx && Date.now() - lastWx.at > 3600e3;
+setInterval(() => { if (document.visibilityState === 'visible' && wxStale()) loadWeather(true); }, 60000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && wxStale()) loadWeather(true); });
+
+/* ---------- GPX ---------- */
+$('gpx').addEventListener('click', () => {
+  if (!route) return;
+  const name = `${S.A.label} - ${S.B.label}`;
+  const pts = route.lat.map((la, i) => `<trkpt lat="${la.toFixed(6)}" lon="${route.lon[i].toFixed(6)}"><ele>${route.ele[i]}</ele></trkpt>`).join('\n');
+  const gpx = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Groene Route" xmlns="http://www.topografix.com/GPX/1/1">\n<trk><name>${esc(name)}</name><trkseg>\n${pts}\n</trkseg></trk>\n</gpx>\n`;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([gpx], {type: 'application/gpx+xml'}));
+  a.download = name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_').slice(0, 60) + '.gpx'; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+});
+
+/* ---------- PDF met deelkaarten ---------- */
+let pdfFile = null, pdfBusy = false;
+const loadScript = src => new Promise((ok, ko) => { const el = document.createElement('script'); el.src = src; el.onload = ok; el.onerror = () => ko(new Error('script')); document.head.appendChild(el); });
+async function getJsPDF() { if (!window.jspdf) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'); return window.jspdf.jsPDF; }
+const MX = (lon, z) => (lon + 180) / 360 * 256 * 2 ** z;
+const MY = (lat, z) => { const s = Math.sin(lat * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 256 * 2 ** z; };
+const TILE_TPL = {
+  'Fietskaart (CyclOSM)': ['https://a.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', 'CyclOSM'],
+  'Standaard (OSM)': ['https://tile.openstreetmap.org/{z}/{x}/{y}.png', ''],
+  'Reliëf (OpenTopoMap)': ['https://a.tile.opentopomap.org/{z}/{x}/{y}.png', 'OpenTopoMap']
+};
+const OSM_TPL = TILE_TPL['Standaard (OSM)'][0], WMT_TPL = 'https://tile.waymarkedtrails.org/cycling/{z}/{x}/{y}.png';
+const tileUrl = (t, z, x, y) => t.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+// tegels laden met CORS; mislukt dat, dan null (canvas blijft exporteerbaar)
+function fetchTile(url, cache) {
+  if (!cache.has(url)) cache.set(url, new Promise(res => {
+    const im = new Image(); im.crossOrigin = 'anonymous';
+    const t = setTimeout(() => { im.src = ''; res(null); }, 15000);
+    im.onload = () => { clearTimeout(t); res(im); }; im.onerror = () => { clearTimeout(t); res(null); };
+    im.src = url;
+  }));
+  return cache.get(url);
+}
+// pdfTxt: alleen tekens die de standaardletter van de PDF kent
+const pdfTxt = t => String(t).replace(/→/g, '-').replace(/[^\x00-\xFF–—‘’“”•…€]/g, '');
+async function drawMapCanvas(W, H, z, cx, cy, ctxInfo, opt) {
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d'); g.fillStyle = '#eef1f4'; g.fillRect(0, 0, W, H);
+  // sc: vergroting van de tegels (overzichtskaart vult zo beter het kader); deelkaarten sc = 1
+  const sc = opt.sc || 1, T = 256 * sc, x0 = cx * sc - W / 2, y0 = cy * sc - H / 2, n = 2 ** z, jobs = [];
+  for (let tx = Math.floor(x0 / T); tx <= Math.floor((x0 + W) / T); tx++)
+    for (let ty = Math.floor(y0 / T); ty <= Math.floor((y0 + H) / T); ty++) {
+      if (ty < 0 || ty >= n) continue;
+      const wx = ((tx % n) + n) % n;
+      jobs.push(async () => {
+        let im = await fetchTile(tileUrl(ctxInfo.tpl, z, wx, ty), ctxInfo.cache);
+        if (im) ctxInfo.main++;
+        else if (ctxInfo.tpl !== OSM_TPL) { im = await fetchTile(tileUrl(OSM_TPL, z, wx, ty), ctxInfo.cache); if (im) ctxInfo.osm++; }
+        if (!im) ctxInfo.fail++;
+        const ov = opt.overlay ? await fetchTile(tileUrl(WMT_TPL, z, wx, ty), ctxInfo.cache) : null;
+        if (ov) ctxInfo.wmt++;
+        return {im, ov, dx: tx * T - x0, dy: ty * T - y0};
+      });
+    }
+  // hoogstens 6 tegels tegelijk ophalen
+  const results = []; let k = 0;
+  await Promise.all(Array.from({length: 6}, async () => { while (k < jobs.length) { const j = jobs[k++]; results.push(await j()); } }));
+  const ts = T + (sc > 1 ? .6 : 0);
+  results.forEach(r => { if (r.im) g.drawImage(r.im, r.dx, r.dy, ts, ts); });
+  g.globalAlpha = .75; results.forEach(r => { if (r.ov) g.drawImage(r.ov, r.dx, r.dy, ts, ts); }); g.globalAlpha = 1;
+  // route
+  const R = route, px = i => [MX(R.lon[i], z) * sc - x0, MY(R.lat[i], z) * sc - y0];
+  const line = (i0, i1, col, w, a) => { g.globalAlpha = a; g.strokeStyle = col; g.lineWidth = w; g.lineJoin = g.lineCap = 'round'; g.beginPath(); for (let i = i0; i <= i1; i++) { const [x, y] = px(i); i === i0 ? g.moveTo(x, y) : g.lineTo(x, y); } g.stroke(); g.globalAlpha = 1; };
+  const last = R.lat.length - 1, i0 = opt.i0 ?? 0, i1 = opt.i1 ?? last;
+  if (opt.i0 != null) { line(0, last, '#fff', 8, .6); line(0, last, '#1d4f91', 4, .35); }
+  line(i0, i1, '#fff', 10, .9); line(i0, i1, '#1d4f91', 6, .9);
+  // te steile stukken in rood erover
+  (R.viol || []).forEach(v => { const a = idxAt(v.from * STEP), b = idxAt(v.to * STEP) + 1; line(a, Math.min(b, last), '#cf2a1f', 6, .95); });
+  const dot = (x, y, r, fill, txt, fs) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = fill; g.fill(); g.lineWidth = 2.5; g.strokeStyle = '#fff'; g.stroke(); if (txt) { g.fillStyle = fill === '#fff' ? '#1d4f91' : '#fff'; g.font = `bold ${fs}px Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, x, y + .5); } };
+  // kilometerpaaltjes
+  if (opt.kmStep) for (let km = opt.kmStep; km * 1000 < R.total; km += opt.kmStep) {
+    const [x, y] = px(idxAt(km * 1000)); if (x < -10 || y < -10 || x > W + 10 || y > H + 10) continue;
+    g.beginPath(); g.arc(x, y, 11, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 2.5; g.strokeStyle = '#1d4f91'; g.stroke();
+    g.fillStyle = '#1d4f91'; g.font = `bold ${km >= 100 ? 10 : 12}px Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(km), x, y + .5);
+  }
+  (R.viol || []).forEach(v => { const [x, y] = px(idxAt((v.from + v.to) / 2 * STEP)); dot(x, y, 10, '#cf2a1f', '!', 14); });
+  const [ax, ay] = px(0), [bx, by] = px(last);
+  dot(ax, ay, 14, '#1d4f91', 'A', 15); dot(bx, by, 14, '#cf2a1f', 'B', 15);
+  // vakken van de deelkaarten op het overzicht
+  (opt.frames || []).forEach((f, k) => {
+    const fx = f.x * sc - x0, fy = f.y * sc - y0;
+    g.strokeStyle = '#111'; g.lineWidth = 2; g.setLineDash([8, 5]); g.strokeRect(fx, fy, f.w * sc, f.h * sc); g.setLineDash([]);
+    g.fillStyle = '#111'; g.fillRect(fx, fy, 26, 22); g.fillStyle = '#fff'; g.font = 'bold 14px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(k + 1), fx + 13, fy + 11.5);
+  });
+  // schaalbalk
+  const mpp = 156543.03 * Math.cos(MYinvLat(cy, z) * Math.PI / 180) / 2 ** z / sc;
+  let bar = [100, 200, 500, 1000, 2000, 5000, 10000, 20000].find(m => m / mpp > W * .18) || 20000; const bpx = bar / mpp;
+  g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(8, H - 34, bpx + 24, 26);
+  g.fillStyle = '#111'; g.fillRect(20, H - 18, bpx, 4); g.fillRect(20, H - 24, 2, 10); g.fillRect(20 + bpx - 2, H - 24, 2, 10);
+  g.font = 'bold 12px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillText(bar >= 1000 ? `${bar / 1000} km` : `${bar} m`, 20 + bpx / 2, H - 22);
+  return cv;
+}
+const MYinvLat = (y, z) => { const n = Math.PI - 2 * Math.PI * y / (256 * 2 ** z); return 180 / Math.PI * Math.atan(Math.sinh(n)); };
+// route verdelen in deelkaarten; per deelkaart staand of liggend A4, wat het meeste route bevat
+function reach(s, z, W, H, pad) {
+  const R = route; let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, e = s;
+  for (let i = s; i < R.lat.length; i++) {
+    const x = MX(R.lon[i], z), y = MY(R.lat[i], z);
+    const nx0 = Math.min(minX, x), nx1 = Math.max(maxX, x), ny0 = Math.min(minY, y), ny1 = Math.max(maxY, y);
+    if (i > s + 1 && (nx1 - nx0 > W - 2 * pad || ny1 - ny0 > H - 2 * pad)) break;
+    minX = nx0; maxX = nx1; minY = ny0; maxY = ny1; e = i;
+  }
+  return {e, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2};
+}
+function splitPages(z, fmts, pad) {
+  const R = route, pages = []; let s = 0;
+  while (s < R.lat.length - 1) {
+    let best = null;
+    fmts.forEach(f => { const r = reach(s, z, f.W, f.H, pad); if (!best || R.d[r.e] > R.d[best.e] + 50) best = {...r, f}; });
+    pages.push({i0: s, i1: best.e, cx: best.cx, cy: best.cy, f: best.f});
+    s = best.e;
+  }
+  return pages;
+}
+function profileCanvas(W, H) {
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
+  const P = route.prof, padL = 46, padB = 26, padT = 8, w = W - padL - 8, h = H - padB - padT;
+  const lo = Math.floor(route.minE / 10) * 10, hi = Math.max(lo + 20, Math.ceil(route.maxE / 10) * 10);
+  const X = s => padL + s / route.total * w, Y = e => padT + h - (e - lo) / (hi - lo) * h;
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < P.x.length - 1; i++) { g.fillStyle = slopeCol(P.g[i]); g.beginPath(); g.moveTo(X(P.x[i]), padT + h); g.lineTo(X(P.x[i]), Y(P.e[i])); g.lineTo(X(P.x[i + 1]) + .6, Y(P.e[i + 1])); g.lineTo(X(P.x[i + 1]) + .6, padT + h); g.fill(); }
+  g.strokeStyle = '#15201b'; g.lineWidth = 1.6; g.beginPath(); P.x.forEach((s, i) => i ? g.lineTo(X(s), Y(P.e[i])) : g.moveTo(X(s), Y(P.e[i]))); g.stroke();
+  g.fillStyle = '#444'; g.font = '15px Arial, sans-serif'; g.textAlign = 'right'; g.textBaseline = 'middle';
+  [lo, hi].forEach(e => { g.fillText(`${e} m`, padL - 6, Y(e)); g.strokeStyle = '#ccc'; g.lineWidth = 1; g.beginPath(); g.moveTo(padL, Y(e)); g.lineTo(W - 8, Y(e)); g.stroke(); });
+  const km = route.total / 1000, tick = km > 150 ? 25 : km > 60 ? 10 : km > 25 ? 5 : km > 10 ? 2 : 1;
+  g.textAlign = 'center'; g.textBaseline = 'top'; for (let k = 0; k <= km; k += tick) g.fillText(`${k}`, X(k * 1000), padT + h + 6);
+  g.textAlign = 'right'; g.fillText('km', W - 8, padT + h + 6);
+  return cv;
+}
+async function buildPdf(progress) {
+  const jsPDF = await getJsPDF();
+  const R = route, doc = new jsPDF({unit: 'mm', format: 'a4', compress: true});
+  const K = 4.7;                               // tegelpixels per mm (ongeveer 120 dpi)
+  const baseName = Object.keys(TILE_TPL).find(n => map.hasLayer(layers[n])) || 'Fietskaart (CyclOSM)';
+  const info = {tpl: TILE_TPL[baseName][0], cache: new Map(), main: 0, osm: 0, fail: 0, wmt: 0};
+  const name = pdfTxt(R.name || `${S.A.label} - ${S.B.label}`), sh = routeShares(R), now = new Date();
+  // staand: kaart 190 x 252 mm, liggend: 277 x 176 mm
+  const FMT = [{o: 'portrait', pw: 210, ph: 297, mw: 190, mh: 252}, {o: 'landscape', pw: 297, ph: 210, mw: 277, mh: 176}].map(f => ({...f, W: Math.round(f.mw * K), H: Math.round(f.mh * K)}));
+  let z = 14, pages = splitPages(z, FMT, 40);
+  while (pages.length > 25 && z > 11) { z--; pages = splitPages(z, FMT, 40); }
+  const kmStep = z >= 14 ? 1 : z === 13 ? 2 : 5;
+  const pw = () => doc.internal.pageSize.getWidth(), ph = () => doc.internal.pageSize.getHeight();
+  const head = (title, sub) => { doc.setFillColor(29, 79, 145); doc.rect(0, 0, pw(), 18, 'F'); doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.text(pdfTxt(title), 10, 11.5); doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.text(pdfTxt(sub), pw() - 10, 11.5, {align: 'right'}); doc.setTextColor(20); };
+  const foot = (pg, total) => { doc.setFontSize(7.5); doc.setTextColor(110); doc.text(pdfTxt(`Kaart © OpenStreetMap-bijdragers (ODbL)${TILE_TPL[baseName][1] ? ' · ' + TILE_TPL[baseName][1] : ''} · Waymarked Trails · Groene Route · gemaakt ${fmtDate(now.toISOString())} ${pad2(now.getHours())}:${pad2(now.getMinutes())}`), 10, ph() - 5); doc.text(`${pg} / ${total}`, pw() - 10, ph() - 5, {align: 'right'}); doc.setTextColor(20); };
+  const total = pages.length + 2;
+  // pagina 1: overzicht
+  progress('Overzichtskaart maken…');
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, oz = 14;
+  const ow = Math.round(190 * K), oh = Math.round(170 * K);
+  for (; oz >= 5; oz--) { minX = Math.min(...R.lon.map(l => MX(l, oz))); maxX = Math.max(...R.lon.map(l => MX(l, oz))); minY = Math.min(...R.lat.map(l => MY(l, oz))); maxY = Math.max(...R.lat.map(l => MY(l, oz))); if (maxX - minX < ow - 60 && maxY - minY < oh - 60) break; }
+  const f = 2 ** (oz - z);
+  const frames = pages.map(p => ({x: p.cx * f - p.f.W * f / 2, y: p.cy * f - p.f.H * f / 2, w: p.f.W * f, h: p.f.H * f}));
+  const osc = Math.max(1, Math.min(1.95, (ow - 60) / Math.max(1, maxX - minX), (oh - 60) / Math.max(1, maxY - minY)));
+  const ov = await drawMapCanvas(ow, oh, oz, (minX + maxX) / 2, (minY + maxY) / 2, info, {frames: pages.length > 1 ? frames : [], kmStep: 0, sc: osc});
+  head('Groene Route', name);
+  doc.setFontSize(10.5);
+  const used = R.used || {rustig: S.rustig, knoop: S.knoop, up: S.up, down: S.down};
+  const lines = [
+    `${nf1.format(R.total / 1000)} km  ·  ${hm(R.total / (S.speed / 3.6))} aan ${S.speed} km/u  ·  ${nf0.format(R.ascend)} m stijgen, ${nf0.format(R.descend)} m dalen`,
+    `${sh.rust} % rustig (fietspad of autoluw)  ·  ${sh.kp} % via knooppunten  ·  ${R.viol.length} ${R.viol.length === 1 ? 'stuk' : 'stukken'} boven je hellingsgrens`,
+    `Voorkeuren: ${prefTxt(used)}`,
+    `Van: ${S.A.label}    Naar: ${S.B.label}`
+  ];
+  lines.forEach((l, i) => doc.text(pdfTxt(l), 10, 26 + i * 5.5));
+  doc.addImage(ov.toDataURL('image/jpeg', .85), 'JPEG', 10, 50, 190, 170);
+  doc.setFontSize(9); doc.setTextColor(60);
+  doc.text(pdfTxt(pages.length > 1 ? `De genummerde kaders zijn de deelkaarten op de volgende pagina's (${pages.length} deelkaarten, noorden boven).` : 'De route past op één deelkaart (noorden boven).'), 10, 226);
+  doc.text(pdfTxt('Blauwe lijn: route · rode stukken en ! : boven je hellingsgrens · A: vertrek · B: bestemming · cijfers in cirkels: kilometers.'), 10, 231);
+  doc.setTextColor(20); foot(1, total);
+  // pagina 2: hoogteprofiel, steile stukken, weer
+  doc.addPage('a4', 'portrait'); head('Hoogteprofiel en weer', name);
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text('Hoogteprofiel', 10, 28); doc.setFont('helvetica', 'normal');
+  doc.addImage(profileCanvas(1100, 330).toDataURL('image/jpeg', .9), 'JPEG', 10, 31, 190, 57);
+  let y = 96;
+  if (R.viol.length) {
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text(pdfTxt(`Boven je grens (${limTxt(S.up)} stijgen, ${limTxt(S.down)} dalen)`), 10, y); doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); y += 5.5;
+    R.viol.slice(0, 12).forEach(v => { doc.text(pdfTxt(`km ${nf1.format(v.km)}: ${v.type === 'up' ? 'helling' : 'afdaling'} tot ${nf1.format(Math.abs(v.max))} % over ${nf0.format(v.len)} m`), 12, y); y += 4.6; });
+    if (R.viol.length > 12) { doc.text(pdfTxt(`… en nog ${R.viol.length - 12} andere`), 12, y); y += 4.6; }
+    y += 4;
+  }
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text('Weer onderweg', 10, y); doc.setFont('helvetica', 'normal'); y += 6;
+  if (lastWx && lastWx.rows.length) {
+    const dep = new Date(+lastWx.rows[0].eta);
+    doc.setFontSize(9); doc.setTextColor(70);
+    doc.text(pdfTxt(`Vertrek ${fmtDate(dep.toISOString())} om ${localTime(lastWx.rows[0].eta, lastWx.rows[0].off)}, ${S.speed} km/u. Voorspelling van Open-Meteo, opgehaald ${pad2(lastWx.at.getHours())}:${pad2(lastWx.at.getMinutes())}. Wind op fietshoogte.`), 10, y); doc.setTextColor(20); y += 6;
+    const cols = [10, 24, 40, 88, 100, 112, 170];
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5);
+    ['km', 'uur', 'weer', '°C', 'mm', 'wind', ''].forEach((t, i) => doc.text(t, cols[i], y)); doc.setFont('helvetica', 'normal');
+    doc.setDrawColor(200); doc.line(10, y + 1.5, 200, y + 1.5); y += 6;
+    lastWx.rows.forEach(r => {
+      if (y > 284) return;
+      const rel = r.head > 3 ? 'tegenwind' : r.head < -3 ? 'meewind' : 'zijwind';
+      [nf0.format(r.s / 1000), localTime(r.eta, r.off), wxText(r.code, r.day, r.veil, true), nf0.format(r.temp), r.pr ? nf1.format(r.pr) : '0', `uit ${dirName(r.wd)} ${nf0.format(r.ws)} km/u (stoten ${nf0.format(r.gust)})`, rel].forEach((t, i) => doc.text(pdfTxt(t), cols[i], y));
+      y += 5;
+    });
+  } else { doc.setFontSize(9.5); doc.text('Geen weersvoorspelling beschikbaar op het moment van maken.', 10, y); }
+  foot(2, total);
+  // deelkaarten
+  for (let k = 0; k < pages.length; k++) {
+    progress(`Deelkaart ${k + 1} van ${pages.length} maken…`);
+    const p = pages[k];
+    const cv = await drawMapCanvas(p.f.W, p.f.H, z, p.cx, p.cy, info, {i0: p.i0, i1: p.i1, kmStep, overlay: true});
+    doc.addPage('a4', p.f.o); head(`Deelkaart ${k + 1} van ${pages.length}`, `km ${nf1.format(R.d[p.i0] / 1000)} – ${nf1.format(R.d[p.i1] / 1000)}  ·  ${name}`);
+    doc.addImage(cv.toDataURL('image/jpeg', .82), 'JPEG', 10, 22, p.f.mw, p.f.mh);
+    doc.setDrawColor(180); doc.rect(10, 22, p.f.mw, p.f.mh);
+    foot(k + 3, total);
+  }
+  const fname = pdfTxt(`Groene-Route ${name}`).replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_').slice(0, 60) + '.pdf';
+  return {blob: doc.output('blob'), fname, info, pages: pages.length};
+}
+$('pdfBtn').addEventListener('click', async () => {
+  if (!route || pdfBusy) return;
+  pdfBusy = true; pdfFile = null; $('pdfBox').hidden = false; $('pdfActs').hidden = true;
+  const msg = t => { $('pdfMsg').textContent = t; };
+  msg('PDF voorbereiden…');
+  try {
+    const res = await buildPdf(msg);
+    pdfFile = new File([res.blob], res.fname, {type: 'application/pdf'});
+    const kb = Math.round(res.blob.size / 1024);
+    let note = '';
+    if (res.info.fail && !res.info.main && !res.info.osm) note = ' Let op: de kaartachtergrond kon niet geladen worden; de route en kilometers staan er wel op.';
+    else if (res.info.osm && !res.info.main) note = ' De kaartachtergrond komt van de standaardkaart van OpenStreetMap.';
+    else if (res.info.fail) note = ` ${res.info.fail} kaarttegels konden niet geladen worden.`;
+    msg(`PDF klaar: ${res.pages + 2} pagina's, ${kb >= 1024 ? nf1.format(kb / 1024) + ' MB' : kb + ' kB'}.${note}`);
+    const canShare = navigator.canShare && navigator.canShare({files: [pdfFile]});
+    $('pdfShare').hidden = !canShare; $('pdfActs').hidden = false;
+  } catch (e) {
+    msg(/script/.test(e.message) ? 'De PDF-bibliotheek kon niet geladen worden. Controleer je internetverbinding.' : 'PDF maken mislukt: ' + e.message);
+  }
+  pdfBusy = false;
+});
+$('pdfShare').addEventListener('click', async () => {
+  if (!pdfFile) return;
+  try { await navigator.share({files: [pdfFile], title: pdfFile.name, text: 'Fietsroute uit Groene Route'}); }
+  catch (e) { if (e.name !== 'AbortError') $('pdfMsg').textContent = 'Delen lukte niet. Gebruik Downloaden en verstuur het bestand vanuit je downloads.'; }
+});
+$('pdfSave').addEventListener('click', () => {
+  if (!pdfFile) return;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(pdfFile); a.download = pdfFile.name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+});
+
+/* ---------- positie volgen: afwijking, scherm aan, resterende afstand ---------- */
+let watchId = null, meMarker = null, wakeLock = null, prog = null, offCount = 0, isOff = false, onTimer = null;
+const OFF_M = 40, BACK_M = 25;
+// automatisch herberekenen: meer dan 60 m naast de route, minstens 15 s en 30 m verder gereden, hoogstens om de 30 s
+const RR_M = 60, RR_T = 15000, RR_MOVE = 30, RR_GAP = 30000;
+let rerouting = false, lastReroute = 0, offStart = null;
+async function reroute(lat, lon) {
+  rerouting = true; lastReroute = Date.now();
+  navStatus('off', 'Nieuwe route berekenen…');
+  try {
+    altIdx = 0;
+    const res = await legWithLevels(fallbackLevels(), {lat, lon}, S.B);
+    if (watchId === null) return; // intussen gestopt met volgen
+    route = parseRoute(res.gj); route.used = res.used; route.gj = res.gj;
+    prog = 0; offCount = 0; isOff = false; offStart = null;
+    $('altN').textContent = '';
+    drawRoute(); analyseSlopes(); renderStats(); resetSave();
+    const t = new Date();
+    $('err').innerHTML = `<div class="msg info"><b>Route herberekend</b> om ${pad2(t.getHours())}:${pad2(t.getMinutes())} vanaf je positie, met ${esc(prefTxt(res.used))}.</div>`;
+    buzz([120, 80, 120]); clearTimeout(onTimer);
+    navStatus('on', 'Nieuwe route berekend');
+    onTimer = setTimeout(() => { if (!isOff) navStatus('', 'Op de route'); }, 5000);
+    if (livePos) updateNav(livePos[0], livePos[1]);
+    loadWeather(true);
+  } catch (e) {
+    if (watchId !== null && isOff) navStatus('off', 'Herberekenen lukt nu niet, nieuwe poging binnen 30 s');
+  } finally { rerouting = false; busy(); }
+}
+async function keepAwake() {
+  try { if ('wakeLock' in navigator && document.visibilityState === 'visible' && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch (e) { wakeLock = null; }
+}
+document.addEventListener('visibilitychange', () => { if (watchId !== null && document.visibilityState === 'visible') keepAwake(); });
+function nearestOnRoute(lat, lon, fromI, toI) {
+  const R = route, kx = Math.cos(lat * Math.PI / 180) * 111320, ky = 110540;
+  let best = {dist: Infinity, along: 0, i: 0};
+  for (let i = Math.max(0, fromI); i < Math.min(R.lat.length - 1, toI); i++) {
+    const ax = (R.lon[i] - lon) * kx, ay = (R.lat[i] - lat) * ky, bx = (R.lon[i + 1] - lon) * kx, by = (R.lat[i + 1] - lat) * ky;
+    const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+    const t = L2 ? Math.min(1, Math.max(0, -(ax * dx + ay * dy) / L2)) : 0;
+    const px = ax + t * dx, py = ay + t * dy, dd = Math.hypot(px, py);
+    if (dd < best.dist) best = {dist: dd, along: R.d[i] + t * (R.d[i + 1] - R.d[i]), i};
+  }
+  return best;
+}
+function navStatus(cls, txt) { const el = $('navStat'); el.className = 'navstat' + (cls ? ' ' + cls : ''); el.textContent = txt; }
+function buzz(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
+function updateNav(lat, lon, acc) {
+  if (!route) { $('navRest').textContent = 'Geen route'; $('navEta').textContent = 'bereken eerst een route'; navStatus('', 'Je positie wordt gevolgd.'); return; }
+  let n = null;
+  if (prog !== null) n = nearestOnRoute(lat, lon, idxAt(Math.max(0, prog - 300)), idxAt(Math.min(route.total, prog + 5000)) + 2);
+  if (!n || n.dist > 150) n = nearestOnRoute(lat, lon, 0, route.lat.length);
+  if (n.dist <= OFF_M * 2) prog = n.along;
+  const rest = Math.max(0, route.total - (prog ?? 0)), eta = new Date(Date.now() + rest / (S.speed / 3.6) * 1000);
+  $('navRest').textContent = rest < 1000 ? `nog ${nf0.format(Math.round(rest / 10) * 10)} m` : `nog ${nf1.format(rest / 1000)} km`;
+  $('navEta').textContent = `aankomst ±${pad2(eta.getHours())}:${pad2(eta.getMinutes())}`;
+  const reliable = !(acc > 50);
+  if (n.dist > OFF_M && reliable) {
+    offCount++;
+    if (offCount >= 2 && !isOff) { isOff = true; offStart = null; clearTimeout(onTimer); buzz([300, 150, 300]); }
+    if (isOff && !rerouting) navStatus('off', `Je bent van de route af (${nf0.format(n.dist)} m)`);
+    if (isOff && S.reroute && !rerouting && n.dist > RR_M && S.B) {
+      const now = Date.now();
+      if (!offStart) offStart = {lat, lon, t: now};
+      else if (now - offStart.t >= RR_T && now - lastReroute >= RR_GAP && hav(lat, lon, offStart.lat, offStart.lon) > RR_MOVE && hav(lat, lon, S.B.lat, S.B.lon) > 150) reroute(lat, lon);
+    }
+  } else if (n.dist <= BACK_M) {
+    offCount = 0; offStart = null;
+    if (isOff) { isOff = false; buzz(120); navStatus('on', 'Terug op de route'); clearTimeout(onTimer); onTimer = setTimeout(() => { if (!isOff) navStatus('', 'Op de route'); }, 4000); }
+    else if (!onTimer || $('navStat').className === 'navstat') navStatus('', 'Op de route');
+  } else if (!isOff) { offCount = 0; navStatus('', reliable ? 'Op de route' : 'GPS-signaal is onnauwkeurig'); }
+}
+/* infokaartje tijdens Volg mij: actueel weer, helling, wegtype */
+let liveWx = null, liveWxAt = null, liveWxTimer = null, livePos = null;
+function startLive() { $('liveBox').hidden = false; map.getContainer().classList.add('following'); $('lbWx').textContent = 'Weer…'; $('lbWind').innerHTML = ''; liveWx = null; liveWxAt = null; clearInterval(liveWxTimer); liveWxTimer = setInterval(() => { if (livePos) fetchLiveWx(livePos[0], livePos[1]); }, 10 * 60000); }
+function stopLive() { $('liveBox').hidden = true; map.getContainer().classList.remove('following'); clearInterval(liveWxTimer); liveWxTimer = null; livePos = null; }
+async function fetchLiveWx(lat, lon) {
+  liveWxAt = [lat, lon, Date.now()];
+  try {
+    const base = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&current=temperature_2m,precipitation,weather_code,is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m&timezone=auto`;
+    let j = await (await fetch(base + '&hourly=sunshine_duration,cloud_cover_low,cloud_cover_mid,cloud_cover_high&past_hours=1&forecast_hours=3&timeformat=unixtime')).json();
+    if (!j || j.error || !j.current) j = await (await fetch(base)).json(); // reserve: zonder de extra velden
+    if (!j || !j.current) throw new Error();
+    const c = {...j.current}, H = j.hourly, day = c.is_day !== 0;
+    let sun = null, low = null, mid = null, high = null;
+    if (H && H.time && H.time.length) {
+      const t = Date.now() / 1000; let e = H.time.findIndex(x => x >= t); if (e < 0) e = H.time.length - 1; // e = uur dat nu loopt (som over het voorbije uur)
+      const sd = H.sunshine_duration; if (sd && sd[e] != null) sun = ((sd[e] || 0) + (sd[e + 1] ?? sd[e] ?? 0)) / 7200;
+      let n = 0; H.time.forEach((x, i) => { if (Math.abs(x - t) < Math.abs(H.time[n] - t)) n = i; });
+      low = H.cloud_cover_low && H.cloud_cover_low[n]; mid = H.cloud_cover_mid && H.cloud_cover_mid[n]; high = H.cloud_cover_high && H.cloud_cover_high[n];
+    }
+    const sky = skyCode(c.weather_code, day, sun, low, mid, high); c.sky = sky.code; c.veil = sky.veil;
+    liveWx = c; renderLiveWx();
+  } catch (e) { if (!liveWx) $('lbWx').textContent = 'Weer niet beschikbaar'; }
+}
+function renderLiveWx() {
+  const c = liveWx; if (!c) return;
+  // bovenaan groot: wind (pijl, km/u, tegen/mee/zij); onderaan klein: weersymbool, temperatuur, neerslag
+  let rel = '';
+  if (lastHeading !== null) {
+    const head = c.wind_speed_10m * RIDE * Math.cos((c.wind_direction_10m - lastHeading) * Math.PI / 180);
+    rel = head > 3 ? '<span class="tag h">tegen</span>' : head < -3 ? '<span class="tag t">mee</span>' : '<span class="tag c">zij</span>';
+  }
+  $('lbWx').innerHTML = `${arrowSvg(c.wind_direction_10m, '#55636b', 20, true)}<span>${esc(nf0.format(c.wind_speed_10m * RIDE))} km/u</span>${rel}`;
+  $('lbWx').title = `Wind uit ${dirName(c.wind_direction_10m)}, stoten ${nf0.format(c.wind_gusts_10m * RIDE)} km/u (op fietshoogte)`;
+  $('lbWind').innerHTML = `${wxIcon(c.sky ?? c.weather_code, c.is_day !== 0, 18, c.veil)}<span>${esc(nf0.format(c.temperature_2m))} °C</span>${c.precipitation > 0 ? `<span style="color:#2a6fd6;font-weight:600">${esc(nf1.format(c.precipitation))} mm</span>` : ''}`;
+  $('lbWind').title = wxText(c.sky ?? c.weather_code, c.is_day !== 0, c.veil);
+}
+function updateLive(lat, lon) {
+  livePos = [lat, lon];
+  // weer: bij de start en opnieuw na 5 km verplaatsing (daarnaast elke 10 minuten)
+  if (!liveWxAt || hav(liveWxAt[0], liveWxAt[1], lat, lon) > 5000) fetchLiveWx(lat, lon);
+  else renderLiveWx();
+  const onRoute = route && prog !== null && !isOff;
+  if (!onRoute) {
+    $('lbSlope').textContent = 'Helling –'; $('lbNext').textContent = ''; $('lbNext').className = 'lb-l2';
+    $('lbRoad').textContent = route ? 'Naast route' : 'Geen route'; $('lbRoad2').textContent = '';
+    return;
+  }
+  const P = route.prof, k = Math.min(P.g.length - 1, Math.max(0, Math.round(prog / STEP))), g = P.g[k];
+  const arrow = g > 0.5 ? '↑' : g < -0.5 ? '↓' : '→';
+  $('lbSlope').innerHTML = `<i style="background:${slopeCol(g)}"></i>${arrow} ${esc(nf1.format(Math.abs(g)))} %`;
+  // steilste stuk in de komende 500 m
+  let up = 0, dn = 0;
+  for (let q = k + 1; q <= Math.min(P.g.length - 1, k + 25); q++) { up = Math.max(up, P.g[q]); dn = Math.min(dn, P.g[q]); }
+  const upL = S.up >= 20 ? Infinity : S.up, dnL = S.down >= 20 ? Infinity : S.down;
+  let nx, warn = false;
+  if (up >= 2 || dn <= -2) {
+    const useUp = up >= -dn, v = useUp ? up : -dn;
+    nx = `500 m: ${nf1.format(v)} % ${useUp ? '↑' : '↓'}`;
+    warn = useUp ? up > upL : -dn > dnL;
+  } else nx = '500 m: vlak';
+  $('lbNext').textContent = nx; $('lbNext').className = 'lb-l2' + (warn ? ' warn' : '');
+  const c = route.cls[idxAt(prog)] || {cat: 'luw'};
+  const short = {fiets: 'Fietspad', luw: 'Autoluw', gemengd: 'Gemengd', druk: 'Druk'};
+  $('lbRoad').innerHTML = `<i style="background:${CAT[c.cat][1]}"></i>${esc(short[c.cat])}`;
+  $('lbRoad').title = CAT[c.cat][0];
+  $('lbRoad2').textContent = [c.net === 'kp' ? 'knooppunt' : c.net ? 'fietsnetwerk' : '', c.rough ? 'onverhard' : '', c.cobble ? 'kasseien' : ''].filter(Boolean).join(' · ');
+}
+
+/* rijrichting boven tijdens Volg mij */
+let headUp = store.get('headUp', true), lastHeading = null;
+function routeHeading() { // richting van de route vanaf je positie over de volgende ~80 m
+  if (!route || prog === null) return null;
+  const a = idxAt(prog), b = Math.min(route.lat.length - 1, idxAt(Math.min(route.total, prog + 80)) + 1);
+  if (b <= a) return null;
+  const r = Math.PI / 180, la1 = route.lat[a] * r, la2 = route.lat[b] * r, dl = (route.lon[b] - route.lon[a]) * r;
+  return (Math.atan2(Math.sin(dl) * Math.cos(la2), Math.cos(la1) * Math.sin(la2) - Math.sin(la1) * Math.cos(la2) * Math.cos(dl)) / r + 360) % 360;
+}
+function setMapBearing(b) {
+  if (!canRotate) return;
+  const cur = map.getBearing(), d = Math.abs(((b - cur) % 360 + 540) % 360 - 180);
+  if (d >= 6 || b === 0) map.setBearing(b);
+}
+function applyHeading(c) {
+  // op de route: richting van de route (stabiel); anders GPS-bewegingsrichting als je rijdt; stilstaan: niets veranderen
+  let h = (!isOff && offCount === 0) ? routeHeading() : null;
+  if (h === null && c && c.heading != null && !isNaN(c.heading) && (c.speed || 0) > 1.2) h = c.heading;
+  if (h !== null) lastHeading = h;
+  if (watchId !== null && headUp && lastHeading !== null) setMapBearing((360 - lastHeading) % 360);
+}
+function toggleHeadUp() {
+  if (watchId === null) { busy('Het kompas draait mee tijdens Volg mij'); setTimeout(() => busy(), 1800); return; }
+  headUp = !headUp; store.set('headUp', headUp);
+  if (headUp) applyHeading(null); else setMapBearing(0);
+  busy(headUp ? 'Rijrichting boven' : 'Noorden boven'); setTimeout(() => busy(), 1500);
+}
+function stopFollow() {
+  lastHeading = null; setMapBearing(0); stopLive();
+  if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+  watchId = null; prog = null; offCount = 0; isOff = false; offStart = null;
+  if (meMarker) { map.removeLayer(meMarker); meMarker = null; }
+  try { if (wakeLock) wakeLock.release(); } catch (e) {} wakeLock = null;
+  $('navbar').hidden = true; $('fab').setAttribute('aria-pressed', 'false'); $('fabTxt').textContent = 'Volg mij'; $('fab').setAttribute('aria-label', 'Volg mijn positie');
+}
+$('fab').addEventListener('click', () => {
+  if (watchId !== null) { stopFollow(); return; }
+  if (!navigator.geolocation) { showErr('Je toestel geeft geen locatie door.'); return; }
+  $('fab').setAttribute('aria-pressed', 'true'); $('fabTxt').textContent = 'Stop'; $('fab').setAttribute('aria-label', 'Stop met volgen');
+  $('navbar').hidden = false; $('navRest').textContent = 'Locatie zoeken…'; $('navEta').textContent = ''; navStatus('', 'Het scherm blijft aan zolang je je positie volgt.');
+  keepAwake(); startLive();
+  let first = true;
+  watchId = navigator.geolocation.watchPosition(p => {
+    const ll = [p.coords.latitude, p.coords.longitude];
+    if (!meMarker) meMarker = L.marker(ll, {icon: L.divIcon({className: '', html: '<div class="me"></div>', iconSize: [18, 18], iconAnchor: [9, 9]}), interactive: false, zIndexOffset: 1000}).addTo(map);
+    else meMarker.setLatLng(ll);
+    if (first) { map.setView(ll, Math.max(map.getZoom(), 16)); first = false; if (innerWidth < 900) closePanel(); }
+    updateNav(ll[0], ll[1], p.coords.accuracy);
+    applyHeading(p.coords);
+    updateLive(ll[0], ll[1]);
+    if (headUp && canRotate) {
+      // je positie op ongeveer twee derde van de hoogte, zodat je meer ziet van wat voor je ligt
+      const sz = map.getSize(), pt = map.latLngToContainerPoint(ll);
+      map.panBy([pt.x - sz.x / 2, pt.y - sz.y * 0.62], {animate: true});
+    } else if (!map.getBounds().pad(-0.2).contains(ll)) map.panTo(ll);
+  }, err => {
+    if (err && err.code === 1) { showErr('Geen toestemming voor je locatie. Sta locatie toe voor deze app in de instellingen van je gsm of browser.'); stopFollow(); }
+    else navStatus('', 'GPS-signaal zoeken…'); // tijdelijk geen signaal (tunnel, binnen): blijven proberen
+  }, {enableHighAccuracy: true, maximumAge: 3000, timeout: 30000});
+});
+
+/* ---------- bewaarde routes ---------- */
+function loadRoutes() { const v = store.get('routes', []); return Array.isArray(v) ? v : []; }
+function storeRoutes(list) {
+  try { localStorage.setItem('gr_routes', JSON.stringify(list)); if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); return true; } catch (e) { return false; }
+}
+function compactGj(gj) {
+  const f = gj.features[0], p = f.properties;
+  return {c: f.geometry.coordinates.map(c => [+c[0].toFixed(6), +c[1].toFixed(6), c.length > 2 ? Math.round(c[2]) : 0]),
+    len: p['track-length'], asc: p['filtered ascend'], m: (p.messages || []).slice(1).map(r => [r[3], r[9] || ''])};
+}
+function expandGj(g) {
+  const head = ['Longitude', 'Latitude', 'Elevation', 'Distance', 'CostPerKm', 'ElevCost', 'TurnCost', 'NodeCost', 'InitialCost', 'WayTags', 'NodeTags', 'Time', 'Energy'];
+  return {type: 'FeatureCollection', features: [{type: 'Feature', properties: {'track-length': g.len, 'filtered ascend': g.asc,
+    messages: g.m.length ? [head, ...g.m.map(([d, t]) => ['', '', '', d, '', '', '', '', '', t, '', '', ''])] : []}, geometry: {type: 'LineString', coordinates: g.c}}]};
+}
+function routeShares(R) {
+  let rust = 0, kp = 0; R.segs.forEach(s => { const l = s.to - s.from; if (s.cat === 'fiets' || s.cat === 'luw') rust += l; if (s.net === 'kp') kp += l; });
+  return {rust: Math.round(rust / (R.total || 1) * 100), kp: Math.round(kp / (R.total || 1) * 100)};
+}
+function saveState(state) { // 'none' = geen route, 'open' = nog niet bewaard, 'done' = bewaard
+  $('saveBtn2').textContent = state === 'done' ? 'Deze route is bewaard' : 'Huidige route bewaren'; $('saveBtn2').disabled = state !== 'open';
+  $('saveHint').hidden = state !== 'none';
+}
+function resetPdf() { $('pdfBox').hidden = true; pdfFile = null; }
+function resetSave() { resetPdf(); $('saveBox').hidden = true; $('saveMsg').innerHTML = ''; saveState(route ? 'open' : 'none'); }
+function openSaveBox() {
+  if (!route) return;
+  $('saveBox').hidden = false; $('saveMsg').innerHTML = '';
+  $('saveName').value = `${S.A.label} → ${S.B.label}`.slice(0, 80);
+  $('savedSec').scrollIntoView({behavior: 'smooth', block: 'start'});
+  $('saveName').focus(); $('saveName').select();
+}
+$('saveBtn2').addEventListener('click', () => { $('saveBox').hidden ? openSaveBox() : ($('saveBox').hidden = true); });
+function doSave() {
+  if (!route || !route.gj) return;
+  const name = $('saveName').value.trim() || `${S.A.label} → ${S.B.label}`;
+  const sh = routeShares(route), list = loadRoutes();
+  const item = {id: Date.now().toString(36), name: name.slice(0, 80), saved: new Date().toISOString(), A: S.A, B: S.B,
+    used: route.used || {rustig: S.rustig, knoop: S.knoop, up: S.up, down: S.down}, km: Math.round(route.total / 100) / 10, asc: route.ascend, rust: sh.rust, kp: sh.kp, gj: compactGj(route.gj)};
+  list.unshift(item);
+  if (!storeRoutes(list)) { $('saveMsg').innerHTML = '<div class="msg">Het geheugen van de app is vol. Wis eerst een of meer bewaarde routes.</div>'; return; }
+  $('saveBox').hidden = true; $('saveName').blur();
+  saveState('done');
+  $('saveMsg').innerHTML = `<div class="msg info">Route bewaard als "${esc(item.name)}".</div>`;
+  renderSaved();
+}
+$('saveOk').addEventListener('click', doSave);
+$('saveName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doSave(); } });
+const fmtDate = iso => { const d = new Date(iso); return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`; };
+function renderSaved() {
+  const list = loadRoutes(), box = $('savedList');
+  if (!list.length) { box.innerHTML = '<p class="hint" style="margin:0">Nog geen bewaarde routes.</p>'; return; }
+  box.innerHTML = '<ul class="saved">' + list.map(r => `<li><div class="nm">${esc(r.name)}</div>
+    <div class="sub">${esc(nf1.format(r.km))} km · ${esc(r.rust)} % rustig · ${esc(r.kp)} % knp · ${esc(nf0.format(r.asc || 0))} m stijgen · bewaard ${esc(fmtDate(r.saved))}</div>
+    <div class="row"><button class="ok" data-load="${esc(r.id)}">Ophalen</button><button class="del" data-del="${esc(r.id)}">Wissen</button></div></li>`).join('') + '</ul>';
+}
+$('savedList').addEventListener('click', e => {
+  const lb = e.target.closest('[data-load]'), db = e.target.closest('[data-del]');
+  if (lb) openSaved(lb.dataset.load);
+  if (db) {
+    if (!db.hasAttribute('data-armed')) {   // eerst bevestigen
+      db.setAttribute('data-armed', ''); db.textContent = 'Zeker wissen?';
+      setTimeout(() => { if (db.isConnected) { db.removeAttribute('data-armed'); db.textContent = 'Wissen'; } }, 4000);
+      return;
+    }
+    storeRoutes(loadRoutes().filter(r => r.id !== db.dataset.del)); renderSaved();
+  }
+});
+function openSaved(id) {
+  const r = loadRoutes().find(x => x.id === id); if (!r) return;
+  try {
+    ['A', 'B'].forEach(w => { if (markers[w]) { map.removeLayer(markers[w]); delete markers[w]; } });
+    setPoint('A', r.A.lat, r.A.lon, r.A.label); setPoint('B', r.B.lat, r.B.lon, r.B.label);
+    const gj = expandGj(r.gj);
+    altIdx = 0; $('altN').textContent = '';
+    route = parseRoute(gj); route.used = r.used; route.gj = gj; route.name = r.name; prog = null; offCount = 0; isOff = false;
+    drawRoute(); analyseSlopes(); renderStats(); resetSave();
+    saveState('done');
+    $('resSec').hidden = false;
+    // vertrektijd in het verleden? dan vanaf nu, zodat het weer klopt
+    const dep = $('dep').value ? new Date($('dep').value) : null;
+    if (!dep || dep < Date.now() - 18e5) { const d = new Date(Math.ceil(Date.now() / 9e5) * 9e5); $('dep').value = new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); }
+    $('err').innerHTML = `<div class="msg info"><b>${esc(r.name)}</b> opgehaald. Het weer is opnieuw bepaald voor je vertrektijd. Berekend met ${esc(prefTxt(r.used))}.</div>`;
+    fitRoute();
+    loadWeather();
+  } catch (e) { showErr('Deze bewaarde route kon niet geladen worden.'); }
+}
+renderSaved();
+
+/* ---------- woon-werkkalender ---------- */
+const MONTHS = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
+const dkey = (y, m, d) => `${y}-${pad2(m + 1)}-${pad2(d)}`;
+const C = {days: new Set(), km: null};
+(function loadCal() {
+  const v = store.get('commute', null);
+  if (v && Array.isArray(v.days)) { v.days.forEach(d => { if (/^\d{4}-\d\d-\d\d$/.test(d)) C.days.add(d); }); C.km = typeof v.km === 'number' ? v.km : null; }
+})();
+function saveCal() {
+  store.set('commute', {days: [...C.days].sort(), km: C.km, saved: new Date().toISOString()});
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+}
+const now0 = new Date(); let calY = now0.getFullYear(), calM = now0.getMonth();
+function renderCal() {
+  $('calTitle').textContent = `${MONTHS[calM]} ${calY}`;
+  const first = new Date(calY, calM, 1), nDays = new Date(calY, calM + 1, 0).getDate(), lead = (first.getDay() + 6) % 7;
+  const t = new Date(), todayK = dkey(t.getFullYear(), t.getMonth(), t.getDate());
+  let h = ['ma', 'di', 'wo', 'do', 'vr', 'za', 'zo'].map(w => `<div class="wd" role="columnheader">${w}</div>`).join('');
+  for (let i = 0; i < lead; i++) h += '<div></div>';
+  for (let d = 1; d <= nDays; d++) {
+    const k = dkey(calY, calM, d), wd = (lead + d - 1) % 7, on = C.days.has(k);
+    h += `<button data-k="${k}" aria-pressed="${on}" class="${wd >= 5 ? 'we' : ''}${k === todayK ? ' today' : ''}" aria-label="${d} ${MONTHS[calM]}${on ? ', gefietst' : ''}">${d}</button>`;
+  }
+  $('cal').innerHTML = h;
+  renderCalStats();
+}
+function renderCalStats() {
+  const ym = `${calY}-${pad2(calM + 1)}`, y = String(calY);
+  const nMonth = [...C.days].filter(k => k.startsWith(ym)).length, nYear = [...C.days].filter(k => k.startsWith(y)).length;
+  const km = n => C.km ? `${nf0.format(n * C.km)} km` : 'vul je afstand in';
+  $('calStats').innerHTML = `<div><b>${nMonth} ${nMonth === 1 ? 'dag' : 'dagen'}</b><span>${MONTHS[calM]} · ${km(nMonth)}</span></div><div><b>${nYear} ${nYear === 1 ? 'dag' : 'dagen'}</b><span>heel ${y} · ${km(nYear)}</span></div>`;
+}
+$('cal').addEventListener('click', e => {
+  const b = e.target.closest('button[data-k]'); if (!b) return;
+  const k = b.dataset.k, on = !C.days.has(k);
+  if (on) C.days.add(k); else C.days.delete(k);
+  b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', b.textContent + ' ' + MONTHS[calM] + (on ? ', gefietst' : ''));
+  saveCal(); renderCalStats();
+});
+$('calPrev').addEventListener('click', () => { if (--calM < 0) { calM = 11; calY--; } renderCal(); });
+$('calNext').addEventListener('click', () => { if (++calM > 11) { calM = 0; calY++; } renderCal(); });
+$('calKm').value = C.km ?? '';
+$('calKm').addEventListener('change', () => { const v = parseFloat(String($('calKm').value).replace(',', '.')); C.km = v > 0 ? Math.min(300, v) : null; $('calKm').value = C.km ?? ''; saveCal(); renderCalStats(); });
+renderCal();
+
+/* ---------- paneel (gsm) ---------- */
+const panel = $('panel');
+function closePanel() { panel.classList.add('small'); document.body.classList.remove('panelopen'); $('chev').setAttribute('d', 'M4 8l6 6 6-6'); }
+function openPanel() { panel.classList.remove('small'); document.body.classList.add('panelopen'); $('chev').setAttribute('d', 'M4 12l6-6 6 6'); }
+$('head').addEventListener('click', e => { if (innerWidth >= 900) return; panel.classList.contains('small') ? openPanel() : closePanel(); });
+
+/* ---------- start ---------- */
+initPrefs();
+$('cmType').setAttribute('aria-pressed', S.color === 'type'); $('cmSlope').setAttribute('aria-pressed', S.color === 'slope');
+const A0 = S.A, B0 = S.B;
+if (A0) setPoint('A', A0.lat, A0.lon, A0.label);
+if (B0) setPoint('B', B0.lat, B0.lon, B0.label);
+if (A0 && B0) map.fitBounds([[A0.lat, A0.lon], [B0.lat, B0.lon]], {padding: [40, 40]});
+else if (A0) map.setView([A0.lat, A0.lon], 13);
+active = !S.A ? 'A' : !S.B ? 'B' : 'A'; markActive(); updateGo();
+setTimeout(() => map.invalidateSize(), 300);
+if ('serviceWorker' in navigator && location.protocol === 'https:') { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {} }
+}
+</script>
+</body>
+</html>
